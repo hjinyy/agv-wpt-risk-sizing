@@ -1,0 +1,8 @@
+{
+  "error": "TypeError(\"_result_row() got multiple values for argument 'policy'\")",
+  "failed_at_utc": "2026-11-29T16:02:10.869227+00:00",
+  "part_path": "/home/hy/agv-wpt-risk-sizing/results/.preflight_final50_b53f0620d5244ca39ed8998210423c6f/serial/raw/parts/seed_8123457.jsonl",
+  "pid": 2346764,
+  "seed": 8123457,
+  "status": "FAILED_CONSUMPTION_UNCERTAIN"
+}

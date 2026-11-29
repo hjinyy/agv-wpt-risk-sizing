@@ -66,11 +66,11 @@ def _validate_result(result,seed,key):
         if isinstance(value,(float,np.floating)) and not math.isfinite(float(value)):
             raise AssertionError(f"nonfinite KPI seed={seed} key={key} field={name}")
 
-def _result_row(result,policy,seed,**tags):
+def _result_row(result,policy_obj,seed,**tags):
     row={**tags,"seed":int(seed),**{k:getattr(result,k) for k in result.__dataclass_fields__}}
-    calls=np.asarray(getattr(policy,"solver_times_ms",[]),dtype=float)
+    calls=np.asarray(getattr(policy_obj,"solver_times_ms",[]),dtype=float)
     if calls.size and not np.all(np.isfinite(calls)): raise AssertionError("non-finite C5 solver timing")
-    row.update({"fallback_count":int(getattr(policy,"fallback_count",0)),"solver_call_count":int(calls.size),"solver_call_mean_ms":float(calls.mean()) if calls.size else 0.0,"solver_call_p95_ms":float(np.percentile(calls,95)) if calls.size else 0.0,"solver_call_times_ms_json":json.dumps(calls.tolist(),separators=(",",":"))})
+    row.update({"fallback_count":int(getattr(policy_obj,"fallback_count",0)),"solver_call_count":int(calls.size),"solver_call_mean_ms":float(calls.mean()) if calls.size else 0.0,"solver_call_p95_ms":float(np.percentile(calls,95)) if calls.size else 0.0,"solver_call_times_ms_json":json.dumps(calls.tolist(),separators=(",",":"))})
     return row
 
 def _append_jsonl(path,row):
