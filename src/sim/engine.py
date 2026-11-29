@@ -6,7 +6,7 @@ import yaml
 import numpy as np
 from src.models.wpt import WPTModel
 from src.models.scenario import ScenarioGenerator
-from src.policies.base import Observation
+from src.policies.base import Observation, ChargeDecision
 from src.sim.metrics import SimulationResult
 
 class DESEngine:
@@ -28,9 +28,16 @@ class DESEngine:
         tasks=sorted((t for t in scenario["tasks"] if 0<=t.arrival_s<T),key=lambda t:(t.arrival_s,t.task_id)); soc=np.asarray(scenario["initial_socs"],float).copy(); n=len(soc); num_pads=max(0,int(wc.get("num_pads",1)))
         states=["IDLE"]*n; idle_since=[0.]*n; pad_owner=[None]*num_pads; pad_free=[True]*num_pads; waiting_since={}; retries=[0]*n; pending=[]; events=[]; sequence=itertools.count(); action_id=itertools.count(); active={}; completion=[]; waiting_delays=[]; tardies=[]
         task_energy=detour_energy=aux_energy=delivered=input_energy=pad_busy=0.; aborts=0; violations=0; low_stops=0; min_soc=float(soc.min()); wi=0
+        task_start_times={}
         initial=float(soc.sum()*cap); realizations=scenario.get("wpt_realizations",{}); regime=wc.get("alignment_regime","moderate")
         probs=model.get_predicted_distribution(regime); stats=scenario.get("wpt_stats",{})
         mean_power=float(stats.get("mean_power_kw",model.mean_power_kw(probs))); harmonic=float(stats.get("harmonic_mean_power_kw",model.harmonic_mean_power_kw(probs)))
+        quantiles={float(eps):float(q) for eps,q in scenario.get("wpt_quantiles",{eps:model.power_quantile_kw(probs,eps) for eps in (.05,.10,.20,.50)}).items()}
+        mean_dist=float(np.mean(wh.get("picking_distances_m",[40.,50.,60.,70.,80.])))
+        mean_service=2.*mean_dist/speed+float(wh.get("picking_service_s",45.))+float(wh.get("staging_service_s",45.))
+        expected_task_energy=drive*(2.*mean_dist/1000.)+aux*mean_service/3600.
+        arrival_rate=float(work.get("arrival_rate_per_hour",90.))/3600.
+        soc_critical=float(fleet.get("soc_critical",.20))
         obs_stats={"mean_power_kw":mean_power,"harmonic_mean_power_kw":harmonic,"p_min_usable_kw":pmin}
         def push(when,kind,data=None): heapq.heappush(events,(float(when),next(sequence),kind,data))
         for task in tasks: push(task.arrival_s,"TASK_ARRIVAL",task)
@@ -68,9 +75,10 @@ class DESEngine:
             a["applied"]=True
         def start_task(agv,task,now):
             states[agv]="BUSY_TASK"; start=float(now); end=start+max(0.,float(task.min_service_s)); aid=next(action_id)
+            task_start_times[int(task.task_id)]=start
             active[aid]={"agv":agv,"segments":[{"start":start,"end":end,"kind":"task","energy":float(task.energy_kwh)}],"applied":False,"type":"task","task":task,"start":start}
             push(end,"TASK_COMPLETE",(agv,aid))
-        def start_charge(agv,pad,now,mandatory):
+        def start_charge(agv,pad,now,mandatory,opportunity_duration_s=None):
             nonlocal wi
             if not pad_free[pad] or states[agv] not in ("IDLE","WAITING_FOR_PAD"): return False
             pad_free[pad]=False; pad_owner[pad]=agv; states[agv]="CHARGING"
@@ -83,9 +91,15 @@ class DESEngine:
                 end=pad_start+penalty; segs.append({"start":pad_start,"end":end,"kind":"abort","aux":aux*penalty/3600.,"pad":True})
                 aid=next(action_id); active[aid]={"agv":agv,"segments":segs,"applied":False,"type":"abort","pad":pad,"mandatory":mandatory,"end":end}
                 push(end,"CHARGE_SESSION_COMPLETE",(agv,pad,aid,False,mandatory)); return True
-            after_out=float(soc[agv])-de/cap
-            target=float(policy.mandatory_target_soc) if mandatory else min(socmax,float(soc[agv])+max(0.,mean_power*policy.quantum_s/(3600.*cap)))
-            need=max(0.,(target-after_out)*cap); net_kw=power*eta-aux; duration=need*3600./net_kw
+            after_out=float(soc[agv])-de/cap; net_kw=power*eta-aux
+            if opportunity_duration_s is None:
+                target=float(policy.mandatory_target_soc) if mandatory else min(socmax,float(soc[agv])+max(0.,mean_power*policy.quantum_s/(3600.*cap)))
+                need=max(0.,(target-after_out)*cap); duration=need*3600./net_kw
+            else:
+                duration=min(300.0,max(60.0,float(opportunity_duration_s)))
+                headroom=max(0.0,(socmax-after_out)*cap)
+                if headroom>0: duration=min(duration,headroom*3600./net_kw)
+                else: duration=0.0
             charge_end=pad_start+duration; e_in=power*duration/3600.; e_del=e_in*eta; e_aux=aux*duration/3600.
             segs.append({"start":pad_start,"end":charge_end,"kind":"charge","input":e_in,"delivered":e_del,"aux":e_aux,"pad":True})
             return_end=charge_end+dtime; segs.append({"start":charge_end,"end":return_end,"kind":"detour","energy":de})
@@ -112,10 +126,12 @@ class DESEngine:
             if policy.allow_opportunity_charging:
                 idle=[i for i,s in enumerate(states) if s=="IDLE"]; free=[j for j,x in enumerate(pad_free) if x]
                 if idle and free:
-                    obs=Observation(float(now),{i:float(soc[i]) for i in range(n)},{i:float(idle_since[i]) for i in range(n)},idle,free,[t for t in pending if t.arrival_s<=now],dict(obs_stats))
-                    for agv,pad in policy.select_opportunity_charging(obs):
+                    obs=Observation(float(now),{i:float(soc[i]) for i in range(n)},{i:float(idle_since[i]) for i in range(n)},idle,free,[t for t in pending if t.arrival_s<=now],dict(obs_stats),wpt_quantiles=quantiles,expected_task_energy_kwh=expected_task_energy,battery_capacity_kwh=cap,soc_min=socmin,soc_critical=soc_critical,soc_max=socmax,arrival_rate_per_s=arrival_rate)
+                    for decision in policy.select_opportunity_charging(obs):
+                        if isinstance(decision,ChargeDecision): agv,pad,duration=decision.agv_id,decision.pad_id,decision.duration_s
+                        else: agv,pad=decision; duration=None
                         if agv in idle and pad in free and pad_free[pad] and states[agv]=="IDLE":
-                            start_charge(agv,pad,now,False); free.remove(pad); idle.remove(agv)
+                            start_charge(agv,pad,now,False,duration); free.remove(pad); idle.remove(agv)
         while events:
             now,_,kind,data=heapq.heappop(events)
             if now>T: break
@@ -149,9 +165,11 @@ class DESEngine:
         self.task_completion_times_s=sorted((int(t.task_id),float(end)) for t,end in completion)
         arrived=[t for t in tasks if t.arrival_s<T]; urgent=[t for t in arrived if t.is_urgent]
         urgent_done=sum(1 for t,end in completion if t.is_urgent and end<=t.deadline_s and end<=T)
+        censored_delays=[(task_start_times.get(int(t.task_id),T)-float(t.arrival_s)) for t in arrived]
+        solver_mean=float(getattr(policy,"solver_mean_ms",0.0))
         consumed=task_energy+detour_energy+aux_energy; terminal=float(soc.sum()*cap); balance=(terminal-initial)-(delivered-consumed)
         if abs(balance)>=1e-6: raise AssertionError(f"energy conservation failed: {balance} kWh")
         util=pad_busy/(num_pads*T) if num_pads else 0.
         if not 0.0<=util<=1.0+1e-12: raise AssertionError(f"pad utilization out of bounds: {util}")
         util=min(1.,max(0.,util))
-        return SimulationResult(total_tasks=len(arrived),completed_tasks=len(completion),completion_rate=len(completion)/len(arrived) if arrived else 0.,throughput_per_hour=len(completion)/(T/3600),mean_waiting_delay_s=float(np.mean(waiting_delays)) if waiting_delays else 0.,p95_waiting_delay_s=float(np.percentile(waiting_delays,95)) if waiting_delays else 0.,mean_tardiness_s=float(np.mean(tardies)) if tardies else 0.,urgent_on_time_rate=urgent_done/len(urgent) if urgent else 0.,initial_battery_energy_kwh=initial,terminal_battery_energy_kwh=terminal,delivered_energy_kwh=delivered,wpt_input_kwh=input_energy,wpt_loss_kwh=input_energy-delivered,consumed_energy_kwh=consumed,min_soc=min_soc,mean_terminal_soc=float(soc.mean()),energy_balance_error_kwh=balance,pad_utilization=util,charging_abort_count=aborts,soc_min_violation_count=violations,low_soc_stop_count=low_stops)
+        return SimulationResult(total_tasks=len(arrived),completed_tasks=len(completion),completion_rate=len(completion)/len(arrived) if arrived else 0.,throughput_per_hour=len(completion)/(T/3600),mean_waiting_delay_s=float(np.mean(waiting_delays)) if waiting_delays else 0.,mean_censored_waiting_delay_s=float(np.mean(censored_delays)) if censored_delays else 0.,p95_waiting_delay_s=float(np.percentile(waiting_delays,95)) if waiting_delays else 0.,mean_tardiness_s=float(np.mean(tardies)) if tardies else 0.,urgent_on_time_rate=urgent_done/len(urgent) if urgent else 0.,initial_battery_energy_kwh=initial,terminal_battery_energy_kwh=terminal,delivered_energy_kwh=delivered,wpt_input_kwh=input_energy,wpt_loss_kwh=input_energy-delivered,consumed_energy_kwh=consumed,min_soc=min_soc,mean_terminal_soc=float(soc.mean()),energy_balance_error_kwh=balance,pad_utilization=util,charging_abort_count=aborts,soc_min_violation_count=violations,low_soc_stop_count=low_stops,solver_mean_ms=solver_mean)

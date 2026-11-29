@@ -7,6 +7,7 @@ class SimulationResult:
     completion_rate: float = 0.0
     throughput_per_hour: float = 0.0
     mean_waiting_delay_s: float = 0.0
+    mean_censored_waiting_delay_s: float = 0.0
     p95_waiting_delay_s: float = 0.0
     mean_tardiness_s: float = 0.0
     urgent_on_time_rate: float = 0.0
@@ -23,3 +24,4 @@ class SimulationResult:
     charging_abort_count: int = 0
     soc_min_violation_count: int = 0
     low_soc_stop_count: int = 0
+    solver_mean_ms: float = 0.0

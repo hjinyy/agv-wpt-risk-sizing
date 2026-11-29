@@ -43,10 +43,12 @@ class ScenarioGenerator:
                 else:
                     ri=int(pi)
                 realizations[idx]=WPTRealization(model.offsets_mm[pi],model.offsets_mm[ri],model.power_kw[ri],model.eta[ri],model.is_usable(model.power_kw[ri]))
-        stats={"mean_power_kw":model.mean_power_kw(real if constant_override is None else np.array([1.,0,0,0,0,0,0,0])),
-               "harmonic_mean_power_kw":model.harmonic_mean_power_kw(real if constant_override is None else np.array([1.,0,0,0,0,0,0,0])),
+        stats={"mean_power_kw":model.mean_power_kw(real),
+               "harmonic_mean_power_kw":model.harmonic_mean_power_kw(real),
                "p_min_usable_kw":model.p_min_usable_kw}
+        quantiles={eps:model.power_quantile_kw(real,eps) for eps in (.05,.10,.20,.50)}
         if constant_override is not None:
             cp=float(constant_override["power_kw"] if isinstance(constant_override,dict) else constant_override[0])
             stats["mean_power_kw"]=cp; stats["harmonic_mean_power_kw"]=cp
-        return {"tasks":tasks,"initial_socs":socs,"wpt_realizations":realizations,"wpt_stats":stats}
+            quantiles={eps:cp for eps in quantiles}
+        return {"tasks":tasks,"initial_socs":socs,"wpt_realizations":realizations,"wpt_stats":stats,"wpt_quantiles":quantiles}
