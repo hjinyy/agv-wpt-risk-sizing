@@ -27,11 +27,11 @@ class ScenarioGenerator:
             sp,ps,ss,de,aux,kind,us,ns=self.task_params
             tasks.append(create_task(i,float(t),float(d),bool(u),sp,ps,ss,de,aux,kind,us,ns))
         socs=self.rng.uniform(*self.soc_bounds,self.num_agvs)
+        model=self.wpt_model or WPTModel()
+        pred=model.get_predicted_distribution(self.alignment_regime)
+        real=model.get_realized_distribution(self.alignment_regime,self.prediction_error_enabled)
         realizations={}
         if num_charging_opportunities:
-            model=self.wpt_model or WPTModel()
-            pred=model.get_predicted_distribution(self.alignment_regime)
-            real=model.get_realized_distribution(self.alignment_regime,self.prediction_error_enabled)
             for idx in range(num_charging_opportunities):
                 if constant_override is not None:
                     power, eta = (float(constant_override["power_kw"]), float(constant_override["eta"])) if isinstance(constant_override, dict) else map(float, constant_override)
@@ -43,4 +43,10 @@ class ScenarioGenerator:
                 else:
                     ri=int(pi)
                 realizations[idx]=WPTRealization(model.offsets_mm[pi],model.offsets_mm[ri],model.power_kw[ri],model.eta[ri],model.is_usable(model.power_kw[ri]))
-        return {"tasks":tasks,"initial_socs":socs,"wpt_realizations":realizations}
+        stats={"mean_power_kw":model.mean_power_kw(real if constant_override is None else np.array([1.,0,0,0,0,0,0,0])),
+               "harmonic_mean_power_kw":model.harmonic_mean_power_kw(real if constant_override is None else np.array([1.,0,0,0,0,0,0,0])),
+               "p_min_usable_kw":model.p_min_usable_kw}
+        if constant_override is not None:
+            cp=float(constant_override["power_kw"] if isinstance(constant_override,dict) else constant_override[0])
+            stats["mean_power_kw"]=cp; stats["harmonic_mean_power_kw"]=cp
+        return {"tasks":tasks,"initial_socs":socs,"wpt_realizations":realizations,"wpt_stats":stats}

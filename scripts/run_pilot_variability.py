@@ -47,7 +47,7 @@ def build_summary(raw):
     return pd.DataFrame(rows)
 
 def render_markdown(summary):
-    lines=["# Step 3 — Controlled WPT variability pilot","","Mean ± sample SD over pilot seeds. Rates/utilization/SOC are shown as percentages. The theoretical load ratio uses expected task-energy demand and usable-power distribution.","","## Results","","| Regime | Policy | WPT mode | ρ_mean | ρ_eff | Completion % | Wait s | Urgent on-time % | Pad util % | Min SOC % | Aborts |","|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|"]
+    lines=["# Step 3 — Controlled WPT variability pilot","","Mean ± sample SD over pilot seeds. Rates/utilization/SOC are shown as percentages. The theoretical load ratio uses expected task-energy demand and usable-power distribution. Waiting delay is averaged over completed tasks only; under backlog, a lower value can reflect that fewer delayed tasks completed by the horizon rather than an improvement.","","## Results","","| Regime | Policy | WPT mode | ρ_mean | ρ_eff | Completion % | Wait s | Urgent on-time % | Pad util % | Min SOC % | Aborts |","|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|"]
     for _,r in summary.iterrows():
         vals=[]
         for m in METRICS:

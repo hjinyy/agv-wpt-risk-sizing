@@ -49,3 +49,43 @@ def test_policy_smoke_determinism():
         assert a.pad_utilization<=1.
 
 import pytest
+
+
+def test_parallel_agv_execution():
+    import yaml
+    from src.models.entities import Task
+    base=yaml.safe_load(open("configs/base.yaml",encoding="utf-8"))
+    base["fleet"]["num_agvs"]=2; base["wpt"]["num_pads"]=2
+    tasks=[Task(0,0.,10.,False,200.,.01,1000.),Task(1,0.,10.,False,200.,.01,1000.)]
+    engine=DESEngine(base)
+    result=engine.run(C1ThresholdPolicy(),_scenario(tasks,[.8,.8]))
+    assert result.completed_tasks==2
+    assert engine.task_completion_times_s==[(0,200.),(1,200.)]
+
+
+def test_charging_session_clips_at_horizon_with_conservation():
+    import yaml
+    from src.models.entities import Task
+    from src.models.scenario import WPTRealization
+    base=yaml.safe_load(open("configs/base.yaml",encoding="utf-8"))
+    base["simulation"]["horizon_s"]=100.0
+    base["fleet"]["num_agvs"]=1; base["wpt"]["num_pads"]=1
+    task=Task(0,0.,10.,False,20.,.01,1000.)
+    real=WPTRealization(0.,0.,3.,.7569,True)
+    result=DESEngine(base).run(C1ThresholdPolicy(),_scenario([task],[.1],{0:real}))
+    assert result.pad_utilization==pytest.approx(.9,abs=1e-12)
+    assert result.delivered_energy_kwh>0
+    assert abs(result.energy_balance_error_kwh)<1e-6
+
+
+def test_good_aligned_high_completion():
+    import yaml
+    from src.models.wpt import WPTModel
+    from scripts.run_pilot_variability import _generator
+    base=yaml.safe_load(open("configs/base.yaml",encoding="utf-8"))
+    p=base["wpt"]; model=WPTModel(p["data_path"],p["nominal_power_kw"],p["p_min_usable_kw"])
+    scenario=_generator(base,9000,"good",False).generate(10000,constant_override=(3.0,float(model.eta[0])))
+    result=DESEngine(base).run(C2IdleFCFSPolicy(),scenario)
+    assert result.completion_rate>0.80
+    assert abs(result.energy_balance_error_kwh)<1e-6
+    assert 0<=result.pad_utilization<=1
