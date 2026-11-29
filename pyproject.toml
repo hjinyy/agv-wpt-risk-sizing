@@ -7,7 +7,7 @@ name = "agv-wpt-risk-sizing"
 version = "0.1.0"
 description = "AGV opportunity charging under variable WPT conditions"
 requires-python = ">=3.10"
-dependencies = ["numpy", "PyYAML", "scipy", "pandas"]
+dependencies = ["numpy", "PyYAML", "scipy", "pandas", "matplotlib"]
 
 [project.optional-dependencies]
 test = ["pytest"]

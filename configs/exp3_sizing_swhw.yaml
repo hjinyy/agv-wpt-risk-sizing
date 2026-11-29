@@ -1,0 +1,17 @@
+base_config: configs/base.yaml
+pilot:
+  seeds: [9000, 9001, 9002, 9003, 9004, 9005, 9006, 9007, 9008, 9009]
+  alignment_regimes: [good, moderate, severe]
+  wpt_mode: variable_noisy
+sizing:
+  num_pads: [1, 2, 3, 4]
+  nominal_power_kw: [1.0, 2.0, 3.0, 4.0, 5.0]
+  policy: C3
+swhw_cases:
+  - {case: H0_Baseline, policy: C3, num_pads: 1, nominal_power_kw: 3.0, alignment_regime: moderate}
+  - {case: H1a_SW_C4Risk, policy: C4-Risk-0.05, num_pads: 1, nominal_power_kw: 3.0, alignment_regime: moderate}
+  - {case: H1b_SW_C5MILP, policy: C5-MILP, num_pads: 1, nominal_power_kw: 3.0, alignment_regime: moderate}
+  - {case: H2_HW_2Pads, policy: C3, num_pads: 2, nominal_power_kw: 3.0, alignment_regime: moderate}
+  - {case: H3_HW_GoodAlign, policy: C3, num_pads: 1, nominal_power_kw: 3.0, alignment_regime: good}
+  - {case: H4_HW_5kW, policy: C3, num_pads: 1, nominal_power_kw: 5.0, alignment_regime: moderate}
+  - {case: H5_Combined, policy: C4-Risk-0.05, num_pads: 2, nominal_power_kw: 3.0, alignment_regime: good}
