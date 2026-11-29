@@ -1,0 +1,33 @@
+simulation:
+  horizon_s: 86400.0
+  seed: 9000
+fleet:
+  num_agvs: 6
+  speed_m_s: 1.0
+  battery_capacity_kwh: 5.0
+  init_soc_min: 0.50
+  init_soc_max: 0.80
+  soc_min: 0.15
+  soc_critical: 0.20
+  soc_max: 0.90
+  drive_energy_kwh_per_km: 0.20
+  aux_power_kw: 0.05
+warehouse:
+  picking_distances_m: [40.0, 50.0, 60.0, 70.0, 80.0]
+  picking_service_s: 45.0
+  staging_service_s: 45.0
+  detour_one_way_m: 5.0
+workload:
+  arrival_rate_per_hour: 90.0
+  urgent_ratio: 0.20
+  deadline_kind: "service_time_plus_urgency_slack"
+  urgent_slack_s: 240.0
+  normal_slack_s: 480.0
+wpt:
+  data_path: "data/wpt_table2.csv"
+  num_pads: 1
+  nominal_power_kw: 3.0
+  p_min_usable_kw: 0.10
+  redock_penalty_s: 30.0
+  alignment_regime: "moderate"
+  prediction_error_enabled: true
