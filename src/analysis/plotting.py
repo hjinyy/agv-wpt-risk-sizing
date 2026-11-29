@@ -22,26 +22,31 @@ def _save(fig,outdir,name):
 def fig1_variability_effect(summary_csv,outdir):
     df=pd.read_csv(summary_csv); df=df[df.wpt_mode.isin(MODE_ORDER)]
     policies=list(dict.fromkeys(df.policy.tolist()))
-    fig,axes=plt.subplots(1,len(policies),figsize=(5.3*len(policies),4.6),sharey=True)
+    fig,axes=plt.subplots(1,len(policies),figsize=(5.5*len(policies),5.0),sharey=True)
     if len(policies)==1: axes=[axes]
     width=.23; x=np.arange(len(REGIMES))
     for ax,policy in zip(axes,policies):
         sub=df[df.policy==policy]
+        annotations=None
         for j,mode in enumerate(MODE_ORDER):
             q=sub[sub.wpt_mode==mode].set_index("regime").reindex(REGIMES)
             y=q.completion_rate_mean.to_numpy(dtype=float)*100.0
             err=q.completion_rate_sd.to_numpy(dtype=float)*100.0
             ax.bar(x+(j-1)*width,y,width,yerr=err,capsize=3,label=mode.replace("_"," "),color=COLORS[mode])
-            for idx in range(len(q)):
-                rho_mean=float(q.iloc[idx]["rho_mean"]); rho_eff=float(q.iloc[idx]["rho_eff"])
-                if j==2 and np.isfinite(rho_mean):
-                    ax.annotate(f"ρ_mean={rho_mean:.2f}\nρ_eff={rho_eff:.2f}",xy=(x[idx]+(j-1)*width,y[idx]),xytext=(0,7),textcoords="offset points",ha="center",fontsize=7)
-        ax.set_title(policy); ax.set_xticks(x,REGIMES); ax.set_xlabel("Alignment regime")
+            if mode=="variable_noisy":annotations=q
+        if annotations is not None:
+            for idx in range(len(annotations)):
+                rho_mean=float(annotations.iloc[idx]["rho_mean"]); rho_eff=float(annotations.iloc[idx]["rho_eff"])
+                if np.isfinite(rho_mean):
+                    ax.text(x[idx],106,f"ρ_mean={rho_mean:.2f}\nρ_eff={rho_eff:.2f}",ha="center",va="top",fontsize=7,color="#222222")
+        ax.set_ylim(0,118); ax.set_title(policy); ax.set_xticks(x,REGIMES); ax.set_xlabel("Alignment regime")
         ax.grid(axis="y",alpha=.25)
     axes[0].set_ylabel("Task completion rate (%)")
-    handles,labels=axes[-1].get_legend_handles_labels(); fig.legend(handles,labels,loc="upper center",ncol=3,frameon=False)
-    fig.suptitle("WPT variability and logistics performance",y=1.05,fontweight="bold")
-    fig.tight_layout(); _save(fig,outdir,"fig1_variability_effect")
+    handles,labels=axes[-1].get_legend_handles_labels()
+    fig.suptitle("WPT variability and logistics performance",y=.99,fontweight="bold")
+    fig.legend(handles,labels,loc="upper center",bbox_to_anchor=(.5,.945),ncol=3,frameon=False)
+    fig.subplots_adjust(left=.07,right=.99,top=.82,bottom=.16,wspace=.13)
+    _save(fig,outdir,"fig1_variability_effect")
 
 def fig2_policy_tradeoff(summary_csv,outdir):
     df=pd.read_csv(summary_csv); df=df[df.policy.isin(POLICY_ORDER)]
@@ -57,8 +62,9 @@ def fig2_policy_tradeoff(summary_csv,outdir):
     fig.tight_layout(); _save(fig,outdir,"fig2_policy_tradeoff")
 
 def fig3_sizing_heatmap(summary_csv,outdir):
-    df=pd.read_csv(summary_csv); fig,axes=plt.subplots(1,3,figsize=(15,4.9),sharey=True)
+    df=pd.read_csv(summary_csv); fig,axes=plt.subplots(1,3,figsize=(15.5,5.1),sharey=True)
     powers=sorted(df.nominal_power_kw.unique()); pads=sorted(df.num_pads.unique())
+    image=None
     for ax,regime in zip(axes,REGIMES):
         g=df[df.alignment_regime==regime]
         values=g.pivot(index="num_pads",columns="nominal_power_kw",values="completion_rate_mean").reindex(index=pads,columns=powers).to_numpy(dtype=float)*100.0
@@ -69,13 +75,15 @@ def fig3_sizing_heatmap(summary_csv,outdir):
         for i in range(len(pads)):
             for j in range(len(powers)):
                 ax.text(j,i,f"{values[i,j]:.1f}%",ha="center",va="center",color="white" if values[i,j]<65 else "black",fontweight="bold" if feasible[i,j] else "normal",fontsize=8)
-                if feasible[i,j]:
-                    ax.scatter(j,i,marker="s",s=230,facecolors="none",edgecolors="white",linewidths=2)
+                if feasible[i,j]:ax.scatter(j,i,marker="s",s=230,facecolors="none",edgecolors="#111111",linewidths=1.5)
         ax.set_xticks(np.arange(-.5,len(powers),1),minor=True); ax.set_yticks(np.arange(-.5,len(pads),1),minor=True); ax.grid(which="minor",color="white",linewidth=1.5); ax.tick_params(which="minor",bottom=False,left=False)
     axes[0].set_ylabel("Number of charging pads")
-    fig.colorbar(image,ax=axes.tolist(),label="Mean task completion rate (%)",shrink=.85)
     fig.suptitle("Infrastructure sizing: service completion by pad count and rated power",fontweight="bold")
-    fig.subplots_adjust(left=.07,right=.90,top=.82,bottom=.15,wspace=.20); _save(fig,outdir,"fig3_sizing_heatmap")
+    fig.subplots_adjust(left=.07,right=.87,top=.84,bottom=.16,wspace=.22)
+    cax=fig.add_axes((.90,.19,.018,.60))
+    if image is None: raise ValueError("No sizing heatmap generated; check alignment regimes in input CSV")
+    fig.colorbar(image,cax=cax,label="Mean task completion rate (%)")
+    _save(fig,outdir,"fig3_sizing_heatmap")
 
 def fig4_sw_vs_hw(summary_csv,outdir):
     df=pd.read_csv(summary_csv); df=df.set_index("case").reindex(CASE_ORDER).reset_index()

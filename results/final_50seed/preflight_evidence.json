@@ -1,0 +1,59 @@
+{
+  "complete_part_reuse_without_rerun": true,
+  "completed_at_utc": "2026-11-29T16:05:17.913255+00:00",
+  "finished_at_utc": "2026-11-29T16:05:17.915621+00:00",
+  "frozen_experiment_sha": "6ae8c53ce79deccc143f788a4c9db50d1b76d80b",
+  "incomplete_attempt_refused": true,
+  "manifest_generated_from_sha": "d63d1f595614530836f0c7452696c646978c9b4d",
+  "parallel_telemetry": {
+    "cgroup_peak_bytes": 5061341184,
+    "max_aggregate_child_rss_bytes": 395345920,
+    "max_child_rss_bytes": 189591552,
+    "max_live_children": 3,
+    "parent_peak_rss_bytes": 179892224,
+    "workers_requested": 2
+  },
+  "runner_script_sha256": "27a8bea2b5d87a3a0a5ef38cf9fa63cab93918be143a88c1df7bd0c4960fdd2d",
+  "runs_per_seed": 130,
+  "serial_parallel_rows_identical_excluding_solver_timing": true,
+  "serial_telemetry": {
+    "cgroup_peak_bytes": 4928331776,
+    "max_aggregate_child_rss_bytes": 207208448,
+    "max_child_rss_bytes": 190775296,
+    "max_live_children": 2,
+    "parent_peak_rss_bytes": 177332224,
+    "workers_requested": 1
+  },
+  "source_hashes": {
+    "config_sha256": {
+      "configs/base.yaml": "3d47232c19bc9c87b7e43a9145ea95c308ab0572c52fe02ea6cb95b62997b051",
+      "configs/exp1_variability.yaml": "76841d7aedd38076d91a9c4452d43a0f6920fa13cfbd7646ab62e7ee8af85957",
+      "configs/exp2_risk_policies.yaml": "7f3e4cf0193982c0effd12ce8df63dc541ee93016f6a58bb7d67072a96a63de7",
+      "configs/exp3_sizing_swhw.yaml": "919de70702cf582041136aaaaa6f6695d486da1226fe37a050c4f7666230f928"
+    },
+    "frozen_model_code_sha256": {
+      "src/models/scenario.py": "c6f2f1262f572c5a0b97b5c5f5fba0d60d915410296faafb46cd708160bc3534",
+      "src/models/wpt.py": "fd257eb74260eff949ec291514efb3f4c960ad9dabea2e0da74fa79d5598b18e",
+      "src/policies/__init__.py": "f43111d4ceceb8ae609a6ffe9a4f63a6c55f8b9bab60f9902f5f51bf67535d29",
+      "src/policies/base.py": "069209f57b2e8b88fa63985ea54991cb9708ad22685c405834a042153b007db7",
+      "src/policies/c4_risk.py": "49afe0fe75a2814f5c80b3fe5730eb4855fda8303162c4fd9fbd9faa6f2c1125",
+      "src/policies/c5_milp.py": "8f6d924496351de2879315954306aff38f7ba97206b349799adbdb578c84373d",
+      "src/policies/heuristics.py": "d3083a1427c10851b813a4432f440ba91c51c0c123bc3cc799192e77c18cf4f3",
+      "src/sim/engine.py": "3a877a1a307eab94a3be8eb830f423982ad934d86c169ed0ebe2f0d9d8534e03",
+      "src/sim/metrics.py": "297e3c994af1f38877902f34b01f98894d53bbb750ac734998b83a3fef3b2d53"
+    },
+    "runner_and_analysis_sha256": {
+      "scripts/run_final_50seed.py": "27a8bea2b5d87a3a0a5ef38cf9fa63cab93918be143a88c1df7bd0c4960fdd2d",
+      "scripts/run_pilot_policies.py": "a0e65ef3488d1aaeb1104e5dff1a49f76743fd13a242f58563fcbf05219bc595",
+      "scripts/run_pilot_variability.py": "9dcb2dd84dc1ffa1f76b443d66bbcaca255f96277941b448d241ad51850ed8c6",
+      "scripts/run_sizing_swhw.py": "346df0f36d3a077aa2570b94a62e3327c75263540b05e3c23c9de402e1439b14",
+      "src/analysis/plotting.py": "c36e23c60208d6c831502b47ea902dcae839fb927d69511a3617abcaac4d65e4",
+      "src/analysis/stats.py": "092073033421c43d6f5a69595ca289c5503b106f63b0631d4b957ae318ef8ce2"
+    }
+  },
+  "status": "PASS",
+  "test_seed_block": [
+    8123457,
+    8123458
+  ]
+}
