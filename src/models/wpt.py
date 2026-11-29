@@ -50,6 +50,17 @@ class WPTModel:
     def mean_power_kw(self, probs):
         q,p,_=self._usable(probs); return float(q@p)
 
+    def effective_usable_eta(self, probs):
+        """Power-weighted effective battery efficiency, conditional on usable states."""
+        q, p, _ = self._usable(probs)
+        eta = self.eta[self.power_kw >= self.p_min_usable_kw]
+        mean_power = float(q @ p)
+        mean_input = float(q @ (p / eta))
+        return mean_power / mean_input
+
+    def mean_usable_power_kw(self, probs):
+        return self.mean_power_kw(probs)
+
     def failure_probability(self, probs):
         return self._usable(probs)[2]
 

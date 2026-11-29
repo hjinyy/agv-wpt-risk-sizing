@@ -19,7 +19,7 @@ class ScenarioGenerator:
         self.task_params=(speed_m_s,picking_service_s,staging_service_s,drive_energy_kwh_per_km,aux_power_kw,deadline_kind,urgent_slack_s,normal_slack_s)
         self.wpt_model=wpt_model; self.alignment_regime=alignment_regime; self.prediction_error_enabled=prediction_error_enabled
 
-    def generate(self, num_charging_opportunities=0):
+    def generate(self, num_charging_opportunities=0, *, constant_override=None):
         n=self.rng.poisson(self.arrival_rate_per_hour/3600.0*self.horizon_s)
         arrivals=np.sort(self.rng.uniform(0,self.horizon_s,n)); urgent=self.rng.random(n)<self.urgent_ratio
         distances=self.rng.choice(self.distances,n); tasks=[]
@@ -33,6 +33,10 @@ class ScenarioGenerator:
             pred=model.get_predicted_distribution(self.alignment_regime)
             real=model.get_realized_distribution(self.alignment_regime,self.prediction_error_enabled)
             for idx in range(num_charging_opportunities):
+                if constant_override is not None:
+                    power, eta = (float(constant_override["power_kw"]), float(constant_override["eta"])) if isinstance(constant_override, dict) else map(float, constant_override)
+                    realizations[idx]=WPTRealization(0.0,0.0,power,eta,model.is_usable(power))
+                    continue
                 pi=self.rng.choice(len(pred),p=pred)
                 if self.prediction_error_enabled:
                     ri=int(np.clip(pi+self.rng.choice((-1,0,1),p=(.2,.6,.2)),0,len(pred)-1))
