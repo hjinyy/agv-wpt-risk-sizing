@@ -62,7 +62,7 @@ def test_figure_generation_smoke(tmp_path):
     out=tmp_path/"figures"; script=ROOT/"scripts/generate_figures.py"
     result=subprocess.run([sys.executable,str(script),"--variability-csv",str(paths["variability"]),"--policy-csv",str(paths["policy"]),"--sizing-csv",str(paths["sizing"]),"--swhw-csv",str(paths["swhw"]),"--output-dir",str(out)],cwd=ROOT,text=True,capture_output=True)
     assert result.returncode==0,result.stdout+result.stderr
-    for i,name in enumerate(("variability_effect","policy_tradeoff","sizing_heatmap","sw_vs_hw"),1):
+    for name in ("fig1_variability_effect","fig3_policy_tradeoff","fig5_sizing_heatmap","fig8_sw_vs_hw"):
         for ext in ("png","pdf"):
-            f=out/f"fig{i}_{name}.{ext}"
+            f=out/f"{name}.{ext}"
             assert f.is_file() and f.stat().st_size>0

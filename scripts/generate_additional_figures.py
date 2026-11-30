@@ -12,7 +12,7 @@ from src.analysis.supplementary_figures import generate_additional_figures
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Generate final 50-seed supplementary Figs. 5–8 from saved outputs only.")
+    parser = argparse.ArgumentParser(description="Generate story-order Figs. 2, 4, 6, 7, and 9 from saved outputs only.")
     parser.add_argument("--input-root", default="results/final_50seed", help="Canonical completed final-results directory")
     args = parser.parse_args()
     created = generate_additional_figures(Path(args.input_root))

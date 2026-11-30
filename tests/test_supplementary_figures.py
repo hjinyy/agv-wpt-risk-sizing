@@ -1,7 +1,21 @@
 import numpy as np
 import pandas as pd
 
-from src.analysis.supplementary_figures import rho_fit_diagnostics, summarize_energy
+from src.analysis.supplementary_figures import (
+    FIGURE_ORDER_MAPPING,
+    FIGURE_STORY_ORDER,
+    rho_fit_diagnostics,
+    summarize_energy,
+)
+
+
+def test_requested_figure_story_order_and_duplicate_mapping_are_explicit():
+    assert FIGURE_STORY_ORDER == (
+        "fig1_variability_effect", "fig2_variability_decomposition", "fig3_policy_tradeoff",
+        "fig4_policy_service_pareto", "fig5_sizing_heatmap", "fig6_rho_explanatory_power",
+        "fig7_energy_sustainability", "fig8_sw_vs_hw", "fig9_swhw_paired_ci_forest",
+    )
+    assert FIGURE_ORDER_MAPPING["Fig. 7"] == ("Fig. 4", "Fig. 9")
 
 
 def test_rho_fit_diagnostics_are_finite_and_rank_direction_is_reported():

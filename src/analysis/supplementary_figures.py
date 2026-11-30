@@ -23,9 +23,19 @@ MODES = ("aligned_constant", "mean_matched_constant", "variable_perfect", "varia
 MODE_LABELS = ("Aligned\nconstant", "Mean-matched\nconstant", "Variable\nperfect", "Variable\nnoisy")
 SIZING_KEYS = ("alignment_regime", "num_pads", "nominal_power_kw")
 FIGURE_NAMES = (
-    "fig5_rho_explanatory_power", "fig6_variability_decomposition",
-    "fig7_policy_tradeoff_paired_ci", "fig8_energy_sustainability",
+    "fig6_rho_explanatory_power", "fig2_variability_decomposition",
+    "fig4_policy_service_pareto", "fig7_energy_sustainability",
 )
+FIGURE_9_NAME = "fig9_swhw_paired_ci_forest"
+FIGURE_STORY_ORDER = (
+    "fig1_variability_effect", "fig2_variability_decomposition", "fig3_policy_tradeoff",
+    "fig4_policy_service_pareto", "fig5_sizing_heatmap", "fig6_rho_explanatory_power",
+    "fig7_energy_sustainability", "fig8_sw_vs_hw", FIGURE_9_NAME,
+)
+FIGURE_ORDER_MAPPING = {
+    "Fig. 6": "Fig. 2", "Fig. 2": "Fig. 3", "Fig. 7": ("Fig. 4", "Fig. 9"),
+    "Fig. 3": "Fig. 5", "Fig. 5": "Fig. 6", "Fig. 8": "Fig. 7", "Fig. 4": "Fig. 8",
+}
 REGIME_COLORS = {"good": "#009E73", "moderate": "#E69F00", "severe": "#D55E00"}
 POLICY_COLORS = {
     "C1": "#4C78A8", "C2": "#F2A541", "C3": "#D9534F",
@@ -176,7 +186,7 @@ def validate_final_inputs(input_root: str | Path) -> dict[str, pd.DataFrame]:
     return frames
 
 
-def _make_fig5(root: Path, sizing_raw: pd.DataFrame, out: Path) -> list[Path]:
+def _make_fig5(root: Path, sizing_raw: pd.DataFrame, out: Path, data_out: Path) -> list[Path]:
     summary = pd.read_csv(root / "exp3/sizing_summary.csv")
     keys = list(SIZING_KEYS)
     raw_cells = sizing_raw.groupby(keys).completion_rate.agg(["mean", "std", "count"]).reset_index()
@@ -223,16 +233,16 @@ def _make_fig5(root: Path, sizing_raw: pd.DataFrame, out: Path) -> list[Path]:
     fig.legend(handles=pad_handles, loc="upper center", bbox_to_anchor=(.78, .92), ncol=4, frameon=False)
     fig.subplots_adjust(left=.08, right=.98, top=.79, bottom=.13, wspace=.13)
     _save(fig, out, FIGURE_NAMES[0])
-    data.to_csv(out / "fig5_rho_cell_data.csv", index=False)
-    pd.DataFrame(curves).to_csv(out / "fig5_isotonic_fit_data.csv", index=False)
-    pd.DataFrame(diagnostics).to_csv(out / "fig5_fit_diagnostics.csv", index=False)
-    obsolete_fit = out / "fig5_quadratic_fit_data.csv"
+    data.to_csv(data_out / "fig6_rho_cell_data.csv", index=False)
+    pd.DataFrame(curves).to_csv(data_out / "fig6_isotonic_fit_data.csv", index=False)
+    pd.DataFrame(diagnostics).to_csv(data_out / "fig6_fit_diagnostics.csv", index=False)
+    obsolete_fit = data_out / "fig5_quadratic_fit_data.csv"
     if obsolete_fit.exists():
         obsolete_fit.unlink()
-    return [out / f"{FIGURE_NAMES[0]}.{ext}" for ext in ("png", "pdf")] + [out / "fig5_rho_cell_data.csv", out / "fig5_isotonic_fit_data.csv", out / "fig5_fit_diagnostics.csv"]
+    return [out / f"{FIGURE_NAMES[0]}.{ext}" for ext in ("png", "pdf")] + [data_out / "fig6_rho_cell_data.csv", data_out / "fig6_isotonic_fit_data.csv", data_out / "fig6_fit_diagnostics.csv"]
 
 
-def _make_fig6(exp1: pd.DataFrame, out: Path) -> list[Path]:
+def _make_fig6(exp1: pd.DataFrame, out: Path, data_out: Path) -> list[Path]:
     mode_index = {m: i for i, m in enumerate(MODES)}
     rows = []
     for (regime, policy, mode), g in exp1.groupby(["regime", "policy", "wpt_mode"], sort=True):
@@ -282,12 +292,12 @@ def _make_fig6(exp1: pd.DataFrame, out: Path) -> list[Path]:
     fig.text(.5, .035, "Transitions: mean-power adequacy → variability with perfect information → noisy information. These are scenario contrasts, not isolated causal components.", ha="center", fontsize=8)
     fig.subplots_adjust(left=.07, right=.99, top=.82, bottom=.20, wspace=.15)
     _save(fig, out, FIGURE_NAMES[1])
-    summary.to_csv(out / "fig6_mode_summary_data.csv", index=False)
-    effects_df.to_csv(out / "fig6_paired_stage_effects.csv", index=False)
-    return [out / f"{FIGURE_NAMES[1]}.{ext}" for ext in ("png", "pdf")] + [out / "fig6_mode_summary_data.csv", out / "fig6_paired_stage_effects.csv"]
+    summary.to_csv(data_out / "fig2_mode_summary_data.csv", index=False)
+    effects_df.to_csv(data_out / "fig2_paired_stage_effects.csv", index=False)
+    return [out / f"{FIGURE_NAMES[1]}.{ext}" for ext in ("png", "pdf")] + [data_out / "fig2_mode_summary_data.csv", data_out / "fig2_paired_stage_effects.csv"]
 
 
-def _make_fig7(root: Path, out: Path) -> list[Path]:
+def _make_fig7(root: Path, out: Path, data_out: Path) -> list[Path]:
     exp2 = pd.read_csv(root / "exp2/summary.csv")
     paired_exp2 = pd.read_csv(root / "exp2/paired_stats.csv")
     forest = pd.read_csv(root / "exp3/swhw_paired_stats.csv")
@@ -301,33 +311,36 @@ def _make_fig7(root: Path, out: Path) -> list[Path]:
     fdata["case_order"] = fdata.case.map({c: i for i, c in enumerate(CASE_ORDER)})
     fdata = fdata.sort_values(["metric", "case_order"])
 
-    fig = plt.figure(figsize=(18, 9.5))
-    gs = fig.add_gridspec(3, 2, width_ratios=(1.25, 1), height_ratios=(1, 1, 1), wspace=.40, hspace=.42)
-    axp = fig.add_subplot(gs[:, 0])
+    # New Fig. 4 is the Exp2 service Pareto panel from old Fig. 7.
+    fig4, axp = plt.subplots(figsize=(8.6, 6.2))
     regime_markers = {"good": "o", "moderate": "s", "severe": "^"}
     for policy in POLICY_COLORS:
         for regime in REGIMES:
             g = exp2[(exp2.policy == policy) & (exp2.regime == regime)]
             axp.scatter(g.completion_rate_mean * 100, g.urgent_on_time_rate_mean * 100,
-                        color=POLICY_COLORS[policy], marker=regime_markers[regime], s=65,
-                        edgecolor="white", linewidth=.6, zorder=3)
+                        color=POLICY_COLORS[policy], marker=regime_markers[regime], s=75,
+                        edgecolor="white", linewidth=.7, zorder=3)
     axp.set_xlabel("Mean task completion rate (%)")
     axp.set_ylabel("Mean urgent on-time rate (%)")
-    axp.set_title("Exp2 · policy trade-off\nEach point: regime × policy mean")
+    axp.set_title("Each point: regime × policy mean")
     axp.grid(alpha=.23)
     policy_handles = [Line2D([0], [0], marker="o", color=POLICY_COLORS[p], linestyle="None", label=p) for p in POLICY_COLORS]
-    leg1 = axp.legend(handles=policy_handles, loc="lower center", bbox_to_anchor=(.5, -.25), ncol=3, fontsize=8, frameon=False)
-    axp.add_artist(leg1)
     regime_handles = [Line2D([0], [0], marker=regime_markers[r], color="#333333", linestyle="None", label=r.title()) for r in REGIMES]
-    axp.legend(handles=regime_handles, loc="upper right", title="Regime", fontsize=8, frameon=False)
+    axp.legend(handles=regime_handles, loc="upper left", title="Regime", fontsize=8, frameon=False)
+    fig4.legend(handles=policy_handles, loc="lower center", bbox_to_anchor=(.5, .015), ncol=3, fontsize=9, frameon=False)
+    fig4.suptitle("Exp2 · policy service trade-off", y=.98, fontweight="bold")
+    fig4.subplots_adjust(left=.12, right=.97, top=.88, bottom=.34)
+    _save(fig4, out, FIGURE_NAMES[2])
 
+    # New Fig. 9 is the paired Exp3 forest-plot panel from old Fig. 7.
+    fig9, axes = plt.subplots(3, 1, figsize=(9.2, 9.0))
     forest_specs = (
-        ("completion_rate", "Completion rate difference (percentage points)"),
+        ("completion_rate", "Completion-rate difference (percentage points)"),
         ("urgent_on_time_rate", "Urgent on-time difference (percentage points)"),
         ("mean_censored_waiting_delay_s", "Censored waiting-delay difference (minutes)"),
     )
     for i, (metric, xlabel) in enumerate(forest_specs):
-        ax = fig.add_subplot(gs[i, 1])
+        ax = axes[i]
         q = fdata[fdata.metric == metric].set_index("case").reindex(CASE_ORDER)
         scale = (1.0 / 60.0) if metric.endswith("_s") else 100.0
         vals = q.mean_diff.to_numpy(dtype=float) * scale
@@ -343,22 +356,26 @@ def _make_fig7(root: Path, out: Path) -> list[Path]:
             ax.errorbar(value, j, xerr=[[max(0, low_err)], [max(0, high_err)]], fmt="o", color=color, capsize=3, markersize=5, linewidth=1.4)
             ax.text(q_label_x, j, f"q={q.p_value_bh.iloc[j]:.2g}", ha="right", va="center", fontsize=7, color="#222222")
         ax.axvline(0, color="#333333", linewidth=1, linestyle="--")
-        ax.set_yticks(np.arange(len(CASE_ORDER)), [CASE_LABELS[c] for c in CASE_ORDER], fontsize=7)
+        ax.set_yticks(np.arange(len(CASE_ORDER)), [CASE_LABELS[c] for c in CASE_ORDER], fontsize=8)
         ax.invert_yaxis()
-        ax.set_xlabel(xlabel, fontsize=8)
-        ax.set_title("Exp3 · paired effect vs H0" if i == 0 else xlabel, fontsize=9)
+        ax.set_xlabel(xlabel, fontsize=9)
+        ax.set_title(xlabel, fontsize=10, loc="left")
         ax.grid(axis="x", alpha=.2)
-    fig.suptitle("Risk–service trade-offs and paired software/hardware effects", y=.99, fontweight="bold")
-    fig.text(.68, .015, "Forest: paired 95% t-CI; q = BH-adjusted p. Blue denotes q < 0.05.", ha="center", fontsize=8)
-    fig.subplots_adjust(left=.05, right=.99, top=.91, bottom=.13)
-    _save(fig, out, FIGURE_NAMES[2])
-    exp2.to_csv(out / "fig7_exp2_pareto_data.csv", index=False)
-    paired_exp2.to_csv(out / "fig7_exp2_paired_stats_data.csv", index=False)
-    fdata.to_csv(out / "fig7_exp3_forest_data.csv", index=False)
-    return [out / f"{FIGURE_NAMES[2]}.{ext}" for ext in ("png", "pdf")] + [out / "fig7_exp2_pareto_data.csv", out / "fig7_exp2_paired_stats_data.csv", out / "fig7_exp3_forest_data.csv"]
+    fig9.suptitle("Exp3 · paired software/hardware effects vs H0", y=.99, fontweight="bold")
+    fig9.text(.5, .015, "Paired 95% t-CI; q = BH-adjusted p. Blue denotes q < 0.05.", ha="center", fontsize=8)
+    fig9.subplots_adjust(left=.20, right=.98, top=.92, bottom=.08, hspace=.55)
+    _save(fig9, out, FIGURE_9_NAME)
+
+    exp2.to_csv(data_out / "fig4_exp2_pareto_data.csv", index=False)
+    paired_exp2.to_csv(data_out / "fig4_exp2_paired_stats_data.csv", index=False)
+    fdata.to_csv(data_out / "fig9_exp3_forest_data.csv", index=False)
+    obsolete_forest = data_out / "fig4_exp3_forest_data.csv"
+    if obsolete_forest.exists():
+        obsolete_forest.unlink()
+    return [out / f"{name}.{ext}" for name in (FIGURE_NAMES[2], FIGURE_9_NAME) for ext in ("png", "pdf")] + [data_out / "fig4_exp2_pareto_data.csv", data_out / "fig4_exp2_paired_stats_data.csv", data_out / "fig9_exp3_forest_data.csv"]
 
 
-def _make_fig8(sizing_raw: pd.DataFrame, out: Path) -> list[Path]:
+def _make_fig8(sizing_raw: pd.DataFrame, out: Path, data_out: Path) -> list[Path]:
     summary = summarize_energy(sizing_raw)
     fig, axes = plt.subplots(2, 3, figsize=(15.5, 8.0), sharex="col")
     powers = sorted(sizing_raw.nominal_power_kw.unique())
@@ -386,49 +403,80 @@ def _make_fig8(sizing_raw: pd.DataFrame, out: Path) -> list[Path]:
     fig.text(.5, .025, "Loss/task is the per-seed WPT loss divided by completed tasks, averaged equally across 50 seeds; error bars are 95% t-CIs.", ha="center", fontsize=8)
     fig.subplots_adjust(left=.09, right=.99, top=.85, bottom=.13, wspace=.20, hspace=.30)
     _save(fig, out, FIGURE_NAMES[3])
-    summary.to_csv(out / "fig8_energy_summary_data.csv", index=False)
-    return [out / f"{FIGURE_NAMES[3]}.{ext}" for ext in ("png", "pdf")] + [out / "fig8_energy_summary_data.csv"]
+    summary.to_csv(data_out / "fig7_energy_summary_data.csv", index=False)
+    return [out / f"{FIGURE_NAMES[3]}.{ext}" for ext in ("png", "pdf")] + [data_out / "fig7_energy_summary_data.csv"]
 
 
 def _write_notes(root: Path, diagnostics: pd.DataFrame) -> Path:
     by_basis = diagnostics.set_index("rho_basis")
     rho_mean = by_basis.loc["rho_mean"]
     rho_eff = by_basis.loc["rho_eff"]
-    text = f"""# Supplementary final figures 5–8 (50 unseen seeds)\n\n"""
-    text += "Source: `results/final_50seed/` only. These figures are post-processing of the completed 6,500-run experiment; no DES simulation or model/policy code was executed or changed. Figure data CSVs are saved beside the figures.\n\n"
-    text += "## Figure captions and interpretation\n\n"
-    text += "- **Fig. 5 — Adequacy ratio versus completion.** The 60 sizing cells are shown for both `rho_mean` and `rho_eff`; color denotes alignment regime and marker denotes pad count. Error bars are 95% t intervals across 50 seeds; the black step is a monotone isotonic descriptive fit. Pooled Spearman correlations are `rho_mean`=" + f"{rho_mean.spearman_rho:.3f}" + " and `rho_eff`=" + f"{rho_eff.spearman_rho:.3f}" + "; isotonic leave-one-cell-out RMSEs are " + f"{rho_mean.isotonic_loocv_rmse:.3f}" + " and " + f"{rho_eff.isotonic_loocv_rmse:.3f}" + ". Here `rho_eff` provides stronger pooled rank association and lower isotonic LOOCV RMSE, but this remains descriptive rather than causal validation. Within each fixed alignment regime, the two rho measures are proportional in this experiment.\n"
-    text += "- **Fig. 6 — Four WPT conditions.** Mean completion and 95% t intervals are shown per regime and policy for aligned constant, mean-matched constant, variable-perfect, and variable-noisy conditions. The transitions separate scenario contrasts but are not a fully isolated causal decomposition: the modes differ in both power variability and information assumptions. A noisy-versus-perfect contrast can be positive for some cells. Paired stage-effect estimates and BH q-values are in `fig6_paired_stage_effects.csv`.\n"
-    text += "- **Fig. 7 — Exp2 service Pareto and Exp3 paired intervention effects.** The left panel plots Exp2 mean completion versus urgent on-time rates by policy/regime. The right forest panels show Exp3 H1a–H5 minus H0 paired mean differences with 95% paired t-CIs and BH-adjusted q-values; negative waiting-delay differences are improvements. Exp2 paired contrasts are retained in the adjacent plot-data CSV.\n"
-    text += "- **Fig. 8 — WPT loss and terminal SOC.** Each point is the equal-weight mean of 50 seed-level `wpt_loss_kwh / completed_tasks` ratios or terminal SOC values for one sizing cell; bars are 95% t-CIs. `fig8_energy_summary_data.csv` also includes pooled loss divided by pooled completed tasks as a weighting audit. SOC remains a fraction in CSV and is converted to percent only for the figure axis.\n\n"
-    text += "## Provenance and validation\n\n"
-    text += "Inputs: `exp1/raw.csv`, `exp2/summary.csv`, `exp2/paired_stats.csv`, `exp3/sizing_raw.csv`, `exp3/sizing_summary.csv`, and `exp3/swhw_paired_stats.csv`. The generator fails closed unless the manifest is completed for exactly seeds 10007–10056, all expected raw row counts and per-cell replication counts match, energy residuals are below 1e-6 kWh, pad utilization is within [0,1], and stored summary means/SDs used in Fig. 5 reproduce from raw rows.\n"
-    p = root / "additional_figures_5_8.md"
-    p.write_text(text)
+    lines = [
+        "# Figure order, data locations, and notes",
+        "",
+        "All plotted files are PNG/PDF in `results/final_50seed/figures/`. Machine-readable plot data and this note live in `results/final_50seed/figure_data/`.",
+        "",
+        "## Requested story order",
+        "",
+        "1. Fig. 1 — WPT variability effect (unchanged).",
+        "2. Fig. 2 — Four-condition variability decomposition (previous Fig. 6).",
+        "3. Fig. 3 — Policy trade-off (previous Fig. 2).",
+        "4. Fig. 4 — Exp2 policy service Pareto (Pareto panel from previous Fig. 7).",
+        "5. Fig. 5 — Infrastructure sizing heatmap (previous Fig. 3).",
+        "6. Fig. 6 — `rho_mean` vs. `rho_eff` (previous Fig. 5).",
+        "7. Fig. 7 — Energy sustainability (previous Fig. 8).",
+        "8. Fig. 8 — Software vs. hardware (previous Fig. 4).",
+        "9. Fig. 9 — Exp3 paired-CI forest plot (forest panel from previous Fig. 7).",
+        "",
+        "## Interpretation notes",
+        "",
+        f"- **Fig. 2:** Mean completion and 95% t intervals by regime/policy for aligned constant, mean-matched constant, variable-perfect, and variable-noisy conditions. The stages are scenario contrasts, not isolated causal effects; noisy-vs-perfect can be positive for some cells. Paired effects and BH q-values are in `figure_data/fig2_paired_stage_effects.csv`.",
+        "- **Fig. 4:** Exp2 policy service Pareto: mean completion vs. urgent on-time rate across policy/regime cells; points distinguish policy by color and regime by marker. Data are in `figure_data/fig4_exp2_pareto_data.csv` and the paired-stat companion CSV.",
+        "- **Fig. 9:** Exp3 H1a–H5 minus H0 paired effects, 95% paired t-CIs, and BH-adjusted q-values. Negative waiting-delay differences indicate improvement. Forest data are in `figure_data/fig9_exp3_forest_data.csv`.",
+        f"- **Fig. 6:** The 60 sizing cells use 95% t intervals over 50 seeds and a monotone isotonic descriptive fit. Pooled Spearman correlations: `rho_mean`={rho_mean.spearman_rho:.3f}, `rho_eff`={rho_eff.spearman_rho:.3f}; isotonic leave-one-cell-out RMSE: {rho_mean.isotonic_loocv_rmse:.3f} vs. {rho_eff.isotonic_loocv_rmse:.3f}. The monotonic shape is constrained by construction; the comparison is descriptive, not causal validation. Within each fixed alignment regime, the rho measures are proportional in this experiment. See `figure_data/fig6_fit_diagnostics.csv`.",
+        "- **Fig. 7:** WPT loss per completed task is calculated per seed and averaged equally across 50 seeds; terminal SOC remains a fraction in CSV and is converted to percent only on the plotted axis. Error bars are 95% t-CIs; pooled loss/task is retained as an audit field in `figure_data/fig7_energy_summary_data.csv`.",
+        "",
+        "## Provenance and validation",
+        "",
+        "Sources are the completed final 50-seed raw/summary/paired-stat CSVs under `results/final_50seed/`; no simulation was rerun and no model/policy code was changed. The generator checks exact seeds 10007–10056, expected row counts, per-cell replication counts, energy residuals below 1e-6 kWh, pad utilization in [0,1], and relevant stored summary values before plotting.",
+        "",
+        "Mapping applied exactly as requested: Fig. 6→2, Fig. 2→3, Fig. 7→4, Fig. 3→5, Fig. 5→6, Fig. 8→7, Fig. 4→8, and Fig. 7→9.",
+        "",
+    ]
+    p = root / "figure_data" / "figure_order_and_notes.md"
+    p.write_text("\n".join(lines))
     return p
+
 
 
 def generate_additional_figures(input_root: str | Path = "results/final_50seed") -> list[Path]:
     root = Path(input_root)
     frames = validate_final_inputs(root)
     out = root / "figures"
+    data_out = root / "figure_data"
     out.mkdir(parents=True, exist_ok=True)
-    # Preserve the original final Fig. 1–4 files exactly; this routine only writes Fig. 5–8.
-    existing = {p.name: _sha256(p) for p in out.glob("fig[1-4]_*") if p.is_file()}
+    data_out.mkdir(parents=True, exist_ok=True)
+    # The core story-order figures are Fig. 1, 3, 5, and 8; preserve their bytes.
+    core_prefixes = ("fig1_", "fig3_", "fig5_", "fig8_")
+    existing = {p.name: _sha256(p) for p in out.iterdir() if p.is_file() and p.suffix in (".png", ".pdf") and p.name.startswith(core_prefixes)}
     generated = []
-    generated.extend(_make_fig5(root, frames["sizing"], out))
-    generated.extend(_make_fig6(frames["exp1"], out))
-    generated.extend(_make_fig7(root, out))
-    generated.extend(_make_fig8(frames["sizing"], out))
-    diagnostics = pd.read_csv(out / "fig5_fit_diagnostics.csv")
+    generated.extend(_make_fig5(root, frames["sizing"], out, data_out))
+    generated.extend(_make_fig6(frames["exp1"], out, data_out))
+    generated.extend(_make_fig7(root, out, data_out))
+    generated.extend(_make_fig8(frames["sizing"], out, data_out))
+    diagnostics = pd.read_csv(data_out / "fig6_fit_diagnostics.csv")
     notes = _write_notes(root, diagnostics)
     generated.append(notes)
     for name, digest in existing.items():
         if _sha256(out / name) != digest:
-            raise RuntimeError(f"existing final figure was modified unexpectedly: {name}")
+            raise RuntimeError(f"existing core story-order figure was modified unexpectedly: {name}")
+    image_names = {p.name for p in out.iterdir() if p.is_file()}
+    expected_images = {f"{stem}.{ext}" for stem in FIGURE_STORY_ORDER for ext in ("png", "pdf")}
+    if image_names != expected_images:
+        raise RuntimeError(f"figures directory must contain exactly the ordered PNG/PDF set; unexpected={sorted(image_names-expected_images)}, missing={sorted(expected_images-image_names)}")
     manifest_path = root / "manifest.json"
     manifest = json.loads(manifest_path.read_text())
-    code_paths = [Path("src/analysis/supplementary_figures.py"), Path("scripts/generate_additional_figures.py")]
+    code_paths = [Path("src/analysis/plotting.py"), Path("src/analysis/supplementary_figures.py"), Path("scripts/generate_figures.py"), Path("scripts/generate_additional_figures.py")]
     source_hashes = {str(p): _sha256(p) for p in code_paths if p.is_file()}
     input_paths = [root / p for p in (
         "exp1/raw.csv", "exp2/summary.csv", "exp2/paired_stats.csv",
@@ -437,13 +485,18 @@ def generate_additional_figures(input_root: str | Path = "results/final_50seed")
         head = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     except Exception:
         head = None
-    manifest["supplementary_figures_5_8"] = {
+    old_record = manifest.pop("supplementary_figures_5_8", {})
+    manifest["figure_order_revision"] = {
         "simulation_rerun": False,
+        "mapping": FIGURE_ORDER_MAPPING,
+        "figure_story_order": FIGURE_STORY_ORDER,
+        "figures_directory_contains_only": [".png", ".pdf"],
+        "plot_data_directory": "figure_data/",
+        "old_fig7_split_note": "Prior Fig. 7 contained two panels, split into new Fig. 4 (Exp2 Pareto) and Fig. 9 (Exp3 paired-CI forest); their plot-data CSVs are stored separately.",
         "generated_from_git_head": head,
         "source_sha256": source_hashes,
         "input_sha256": {str(p.relative_to(root)): _sha256(p) for p in input_paths},
-        "figures": [f"figures/{p.name}" for p in generated if p.suffix in (".png", ".pdf")],
-        "plot_data_and_notes": [str(p.relative_to(root)) for p in generated if p.suffix == ".csv" or p.name.endswith(".md")],
+        "previous_supplementary_record": {k: old_record[k] for k in ("source_sha256", "input_sha256", "generated_at_utc") if k in old_record},
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
     }
     artifacts = {}
@@ -457,6 +510,7 @@ def generate_additional_figures(input_root: str | Path = "results/final_50seed")
     tmp.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
     tmp.replace(manifest_path)
     return generated
+
 
 
 def _save(fig, out: Path, name: str) -> None:

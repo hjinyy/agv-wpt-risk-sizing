@@ -6,7 +6,7 @@ if str(ROOT) not in sys.path:sys.path.insert(0,str(ROOT))
 from src.analysis.plotting import generate_all_figures
 
 def main():
-    p=argparse.ArgumentParser(description="Render publication figures 1–4 from saved summary CSVs.")
+    p=argparse.ArgumentParser(description="Render core story-order figures 1, 3, 5, and 8 from saved summary CSVs.")
     p.add_argument("--variability-csv",default="results/pilot_exp1/summary.csv")
     p.add_argument("--policy-csv",default="results/pilot_exp2/summary.csv")
     p.add_argument("--sizing-csv",default="results/pilot_exp3/sizing_summary.csv")

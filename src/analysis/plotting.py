@@ -59,7 +59,7 @@ def fig2_policy_tradeoff(summary_csv,outdir):
             ax.bar(x+(j-1)*width,y,width,yerr=e,capsize=2,label=regime,color=plt.get_cmap("Set2")(j))
         ax.set_title(title); ax.set_xticks(x,POLICY_ORDER,rotation=35,ha="right"); ax.set_ylabel(ylabel); ax.grid(axis="y",alpha=.25)
     axes[0].legend(title="Regime",frameon=False); fig.suptitle("Policy performance and horizon-censored delay",fontweight="bold")
-    fig.tight_layout(); _save(fig,outdir,"fig2_policy_tradeoff")
+    fig.tight_layout(); _save(fig,outdir,"fig3_policy_tradeoff")
 
 def fig3_sizing_heatmap(summary_csv,outdir):
     df=pd.read_csv(summary_csv); fig,axes=plt.subplots(1,3,figsize=(15.5,5.1),sharey=True)
@@ -83,7 +83,7 @@ def fig3_sizing_heatmap(summary_csv,outdir):
     cax=fig.add_axes((.90,.19,.018,.60))
     if image is None: raise ValueError("No sizing heatmap generated; check alignment regimes in input CSV")
     fig.colorbar(image,cax=cax,label="Mean task completion rate (%)")
-    _save(fig,outdir,"fig3_sizing_heatmap")
+    _save(fig,outdir,"fig5_sizing_heatmap")
 
 def fig4_sw_vs_hw(summary_csv,outdir):
     df=pd.read_csv(summary_csv); df=df.set_index("case").reindex(CASE_ORDER).reset_index()
@@ -96,7 +96,7 @@ def fig4_sw_vs_hw(summary_csv,outdir):
     axes[0].set_yticks(y,labels); fig.suptitle("Software and hardware interventions vs baseline",fontweight="bold")
     from matplotlib.patches import Patch
     legend=[Patch(color="#777777",label="Baseline"),Patch(color="#59A14F",label="Software"),Patch(color="#4E79A7",label="Hardware"),Patch(color="#B07AA1",label="Combined")]
-    fig.legend(handles=legend,loc="lower center",ncol=4,frameon=False); fig.tight_layout(rect=(0,.07,1,1)); _save(fig,outdir,"fig4_sw_vs_hw")
+    fig.legend(handles=legend,loc="lower center",ncol=4,frameon=False); fig.tight_layout(rect=(0,.07,1,1)); _save(fig,outdir,"fig8_sw_vs_hw")
 
 def generate_all_figures(variability_csv="results/pilot_exp1/summary.csv",policy_csv="results/pilot_exp2/summary.csv",sizing_csv="results/pilot_exp3/sizing_summary.csv",swhw_csv="results/pilot_exp3/swhw_summary.csv",outdir="results/figures"):
     for path in (variability_csv,policy_csv,sizing_csv,swhw_csv):
@@ -105,4 +105,5 @@ def generate_all_figures(variability_csv="results/pilot_exp1/summary.csv",policy
     fig2_policy_tradeoff(policy_csv,outdir)
     fig3_sizing_heatmap(sizing_csv,outdir)
     fig4_sw_vs_hw(swhw_csv,outdir)
-    return [Path(outdir)/f"fig{i}_{name}.{ext}" for i,name in enumerate(("variability_effect","policy_tradeoff","sizing_heatmap","sw_vs_hw"),1) for ext in ("png","pdf")]
+    names=("fig1_variability_effect","fig3_policy_tradeoff","fig5_sizing_heatmap","fig8_sw_vs_hw")
+    return [Path(outdir)/f"{name}.{ext}" for name in names for ext in ("png","pdf")]
