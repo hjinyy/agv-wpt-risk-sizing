@@ -1,5 +1,9 @@
 {
   "artifacts": {
+    "additional_figures_5_8.md": {
+      "sha256": "19977c22a55eb3b504b93eb6e63e009e2bc23813f725ba1a80afe1b9df1ef315",
+      "size_bytes": 2771
+    },
     "attempts/seed_10007.json": {
       "sha256": "a5f7096b193edb5b01ebe897934625119e9ee928304f22a0b1b7383422b04ed6",
       "size_bytes": 448
@@ -287,6 +291,74 @@
     "figures/fig4_sw_vs_hw.png": {
       "sha256": "d976b54c51a79b68546161fe6d981d7c398f9653dacd8b02d5a380aae045c171",
       "size_bytes": 177417
+    },
+    "figures/fig5_fit_diagnostics.csv": {
+      "sha256": "9b562eb38a5ca0b6c0068f952a1d53bc2dc23436928299d2545523ced38ddd91",
+      "size_bytes": 247
+    },
+    "figures/fig5_isotonic_fit_data.csv": {
+      "sha256": "6f3332d6bb3c3edf53b629b0dfcee5ec89a6d989d611f00dfa71ef18c79f6b67",
+      "size_bytes": 3947
+    },
+    "figures/fig5_rho_cell_data.csv": {
+      "sha256": "827793b50b939795c0d571c6a919d1730b47a99828d176f1122fdf6ad52d671f",
+      "size_bytes": 25098
+    },
+    "figures/fig5_rho_explanatory_power.pdf": {
+      "sha256": "39df5146bc087dfddff5002036c63fb82ee352ad4d76d5082821f49dd9fba7bd",
+      "size_bytes": 47723
+    },
+    "figures/fig5_rho_explanatory_power.png": {
+      "sha256": "ecff79b4c295b37a6ea9dbb396b8f1e9feedf2e3a4fcc4e4b87fbd82be172d8b",
+      "size_bytes": 316363
+    },
+    "figures/fig6_mode_summary_data.csv": {
+      "sha256": "27e7978f5b567725245d5c53f08f07063b71eb86deb9f12f849f3dfcd71ab38c",
+      "size_bytes": 4083
+    },
+    "figures/fig6_paired_stage_effects.csv": {
+      "sha256": "c5b0f0176f6b6892a1f8937cd45f44624df78cc863c1495204c4bdd805cfa6f7",
+      "size_bytes": 6670
+    },
+    "figures/fig6_variability_decomposition.pdf": {
+      "sha256": "b258f3045f27baef9f85a56bfe1645bdf40a40493e8f8d69d31490bbcb88fdbe",
+      "size_bytes": 35551
+    },
+    "figures/fig6_variability_decomposition.png": {
+      "sha256": "865b5dc25f23fd130f0ea310986557a8b526da713b856ae063b457dd265b8205",
+      "size_bytes": 334150
+    },
+    "figures/fig7_exp2_paired_stats_data.csv": {
+      "sha256": "9c0e3e505a2c843b80a7af1aece7814bd7845c85dae6978d0f02b6fd465f2809",
+      "size_bytes": 28652
+    },
+    "figures/fig7_exp2_pareto_data.csv": {
+      "sha256": "c27deeca92d8803724364158773246c6e20be6e22970da40bac746d1b6e0ec52",
+      "size_bytes": 7506
+    },
+    "figures/fig7_exp3_forest_data.csv": {
+      "sha256": "cd4afe375c1992df91b8c22cf1835cf17d9b5e1e2076cb9b9a2e544f42844ec3",
+      "size_bytes": 3012
+    },
+    "figures/fig7_policy_tradeoff_paired_ci.pdf": {
+      "sha256": "617051cba14914a63e600551be55cd30cd5ffd2e0e178e6a6ae3fc7bd49190e5",
+      "size_bytes": 42140
+    },
+    "figures/fig7_policy_tradeoff_paired_ci.png": {
+      "sha256": "b4e51869fb5eba5a9a121c5e4bfa0c4e6e676634a99f2f56287155811594d903",
+      "size_bytes": 467695
+    },
+    "figures/fig8_energy_summary_data.csv": {
+      "sha256": "24394763367c55aa15c528411c3c3adade90e9c5c701cab78df1a4aed0440aaf",
+      "size_bytes": 13741
+    },
+    "figures/fig8_energy_sustainability.pdf": {
+      "sha256": "ab1c857c575d78d74cd9d223e7ec0498a9a90580b163a5b4a0698572d6137b38",
+      "size_bytes": 40975
+    },
+    "figures/fig8_energy_sustainability.png": {
+      "sha256": "0a09a3a9c23b1110edb1de9bf9e6e020ac46cd707c7073933fe5567d8350f470",
+      "size_bytes": 575591
     },
     "preflight_evidence.json": {
       "sha256": "68b5adfbecc6c4411ecdffe7b27431d508387ae44fd0da148035f8d7f82fff4f",
@@ -1139,5 +1211,44 @@
     "visual_qa": "Regenerated contact sheet reviewed; Figure 1 title/legend no longer collide; Figure 3 colorbar no longer overlaps heatmap.",
     "png_dpi": 300
   },
-  "artifact_inventory_count": 124
+  "artifact_inventory_count": 142,
+  "supplementary_figures_5_8": {
+    "simulation_rerun": false,
+    "generated_from_git_head": "e8eaf7b0df71a0c85387f614b8dd9c8c8b65bfc1",
+    "source_sha256": {
+      "src/analysis/supplementary_figures.py": "044691c2b0d5cca889b017cafe9e864e8ea4d062a84fe0f201f656e3ea32220f",
+      "scripts/generate_additional_figures.py": "25f49558bb5f7a55d0a1d66140d8e11d3a456b139f12382496136d4e1f1e75c1"
+    },
+    "input_sha256": {
+      "exp1/raw.csv": "a21b0370aee5b04921d6d88920d1e8da669ebdc0578188c7e9df10aa229efec9",
+      "exp2/summary.csv": "c27deeca92d8803724364158773246c6e20be6e22970da40bac746d1b6e0ec52",
+      "exp2/paired_stats.csv": "9c0e3e505a2c843b80a7af1aece7814bd7845c85dae6978d0f02b6fd465f2809",
+      "exp3/sizing_raw.csv": "986913f4d511d9a976f5cd951fadd6790cd90bba12e9f444f4d36fa18f048e39",
+      "exp3/sizing_summary.csv": "62b753087948a8fb9d6c2d938c82a8ff30075f3306b5a536f0ca59a4f67a505f",
+      "exp3/swhw_paired_stats.csv": "ff7c479fb5bc3f23e82ece2f516430f72df1ad69b98925928cb20725d6d455d6"
+    },
+    "figures": [
+      "figures/fig5_rho_explanatory_power.png",
+      "figures/fig5_rho_explanatory_power.pdf",
+      "figures/fig6_variability_decomposition.png",
+      "figures/fig6_variability_decomposition.pdf",
+      "figures/fig7_policy_tradeoff_paired_ci.png",
+      "figures/fig7_policy_tradeoff_paired_ci.pdf",
+      "figures/fig8_energy_sustainability.png",
+      "figures/fig8_energy_sustainability.pdf"
+    ],
+    "plot_data_and_notes": [
+      "figures/fig5_rho_cell_data.csv",
+      "figures/fig5_isotonic_fit_data.csv",
+      "figures/fig5_fit_diagnostics.csv",
+      "figures/fig6_mode_summary_data.csv",
+      "figures/fig6_paired_stage_effects.csv",
+      "figures/fig7_exp2_pareto_data.csv",
+      "figures/fig7_exp2_paired_stats_data.csv",
+      "figures/fig7_exp3_forest_data.csv",
+      "figures/fig8_energy_summary_data.csv",
+      "additional_figures_5_8.md"
+    ],
+    "generated_at_utc": "2026-11-30T12:01:38.793045+00:00"
+  }
 }
