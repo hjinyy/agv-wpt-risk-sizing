@@ -1,0 +1,3 @@
+rho_basis,spearman_rho,isotonic_r2_in_sample,isotonic_loocv_rmse,isotonic_levels,n_sizing_cells
+rho_mean,-0.902774999585047,0.9417057584067778,0.07071242435634227,15.0,60
+rho_eff,-0.9415169762032004,0.9601313921423152,0.06839563180172491,21.0,60

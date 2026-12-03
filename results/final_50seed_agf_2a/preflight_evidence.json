@@ -1,0 +1,72 @@
+{
+  "complete_part_reuse_without_rerun": true,
+  "completed_at_utc": "2026-12-03T09:39:02.315980+00:00",
+  "finished_at_utc": "2026-12-03T09:39:02.334234+00:00",
+  "frozen_experiment_sha": "78a768597356a514a40ff831a054e241bcdae733",
+  "incomplete_attempt_refused": true,
+  "manifest_generated_from_sha": "78a768597356a514a40ff831a054e241bcdae733",
+  "parallel_telemetry": {
+    "cgroup_peak_bytes": 3480059904,
+    "max_aggregate_child_rss_bytes": 397627392,
+    "max_child_rss_bytes": 190681088,
+    "max_live_children": 3,
+    "parent_peak_rss_bytes": 180871168,
+    "workers_requested": 2
+  },
+  "profile": "agf_2a",
+  "runner_script_sha256": "2521d0a1b3fcfe379347fb0991ffb8eb9d055f4e8cb56595d6ae28dbface85f1",
+  "runs_per_seed": 130,
+  "serial_parallel_rows_identical_excluding_solver_timing": true,
+  "serial_telemetry": {
+    "cgroup_peak_bytes": 3357667328,
+    "max_aggregate_child_rss_bytes": 207249408,
+    "max_child_rss_bytes": 190832640,
+    "max_live_children": 2,
+    "parent_peak_rss_bytes": 178008064,
+    "workers_requested": 1
+  },
+  "source_hashes": {
+    "config_sha256": {
+      "configs/agf_2a/base.yaml": "e33262afdfb88508068f18a567c111435048496820357cbeda6dd4e4fbb4795d",
+      "configs/agf_2a/exp1_variability.yaml": "a1b7cd9b6372b12a16fd305a80517d304e546b43dac3d25f2b239d5ce9936ecd",
+      "configs/agf_2a/exp2_risk_policies.yaml": "40b034bbb692ca98334d89f8e8440bcafab1ab20d4dde6e10b820c3f23bd1e0b",
+      "configs/agf_2a/exp3_sizing_swhw.yaml": "1a7ae7cc118f25d6b331c68b37fc34dc3d3cd4db54c674658bb53c8e02013c86"
+    },
+    "frozen_model_code_sha256": {
+      "src/models/entities.py": "72bcc2046bece0e3ab62d96bca42e4aab2ae865b14431130008944035f5fefa1",
+      "src/models/scenario.py": "4ba112bdc249748a1f07292ca11e12c733b56028feba21ec4ef3ef78021e6801",
+      "src/models/wpt.py": "fb28cfd7f2512f4133210b8a14658ce6467b3003cda8fa6f0b88c0e37dbef532",
+      "src/policies/__init__.py": "f43111d4ceceb8ae609a6ffe9a4f63a6c55f8b9bab60f9902f5f51bf67535d29",
+      "src/policies/base.py": "069209f57b2e8b88fa63985ea54991cb9708ad22685c405834a042153b007db7",
+      "src/policies/c4_risk.py": "d4211461d45202ca1bfd847ad2589d3839b4380f17ae31fdf782dfdc7417d321",
+      "src/policies/c5_milp.py": "8f6d924496351de2879315954306aff38f7ba97206b349799adbdb578c84373d",
+      "src/policies/heuristics.py": "d3083a1427c10851b813a4432f440ba91c51c0c123bc3cc799192e77c18cf4f3",
+      "src/sim/engine.py": "4cbb54590a70df4a14fa306d483605d66a91069a21715e4004db179e45b20539",
+      "src/sim/metrics.py": "297e3c994af1f38877902f34b01f98894d53bbb750ac734998b83a3fef3b2d53"
+    },
+    "input_data_sha256": {
+      "data/wpt_table_agf_2a.csv": "07d1586495de623337723beb010ce6dd22737b9c2ef19f78369a13299b1249fd"
+    },
+    "profile": "agf_2a",
+    "runner_and_analysis_sha256": {
+      "scripts/generate_additional_figures.py": "d3b3815f0065a2c8d6cf94ad08e335c292568cb4655fd3779a531425b67b3ff8",
+      "scripts/generate_agf_2a_figures.py": "b4b37959933047f89469fe9d348092566e6a2e4330de0f7331c8b16d0d05dbf5",
+      "scripts/generate_figures.py": "f321d46e1915b9c32d88bb930bcafa4405ac0b4549efdfbf9ce43d5a54bca9a3",
+      "scripts/profile_paths.py": "30f056684102a45a3b736853838febac12b60306d300a73ff35a295ff7a34ee5",
+      "scripts/run_agf_2a_lambda_sweep.py": "46d9d72bdd30c3926034e563f4d05016be497f50e1b538de73d4f6d0b6fc542a",
+      "scripts/run_agf_2a_smoke.py": "6a03bb23a6ee3c3586f03fa784b290dd1b12478dc6c9138cabadaa4bcebd5c1f",
+      "scripts/run_final_50seed.py": "2521d0a1b3fcfe379347fb0991ffb8eb9d055f4e8cb56595d6ae28dbface85f1",
+      "scripts/run_pilot_policies.py": "ed697d633fe18ad3470ef29a8a5bc3f8e45d1749635069071292884ece53a225",
+      "scripts/run_pilot_variability.py": "721aefee82fb0949d0f4fe25170af749c2e4289c4bd71fa5d22bb1e8e0cd9f5d",
+      "scripts/run_sizing_swhw.py": "1a4150ffc1cf5b1c2df644983a9cb95c201b6f6428d2a32d09a5f48d5e335f7f",
+      "src/analysis/plotting.py": "4c2a2c3449b4bdfca140be20bf23d4f635ed9d0424e7e51572ef4d2c9f56a7c3",
+      "src/analysis/stats.py": "092073033421c43d6f5a69595ca289c5503b106f63b0631d4b957ae318ef8ce2",
+      "src/analysis/supplementary_figures.py": "9c4d213d0ea14dc2a6b77e413d99828c90ad1efc2ecd05eb0bfb66834c350297"
+    }
+  },
+  "status": "PASS",
+  "test_seed_block": [
+    8123457,
+    8123458
+  ]
+}

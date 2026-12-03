@@ -1,0 +1,14 @@
+{
+  "completed_seeds": 50,
+  "recent_seed": 10055,
+  "telemetry": {
+    "cgroup_peak_bytes": 418009088,
+    "max_aggregate_child_rss_bytes": 399814656,
+    "max_child_rss_bytes": 192315392,
+    "max_live_children": 3,
+    "parent_peak_rss_bytes": 181391360,
+    "workers_requested": 2
+  },
+  "total_seeds": 50,
+  "updated_at_utc": "2026-12-03T09:59:27.849711+00:00"
+}

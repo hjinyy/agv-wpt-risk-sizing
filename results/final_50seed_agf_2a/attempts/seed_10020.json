@@ -1,0 +1,18 @@
+{
+  "completed_at_utc": "2026-12-03T09:45:18.121947+00:00",
+  "counts": {
+    "exp1": 36,
+    "exp2": 27,
+    "exp3_sizing": 60,
+    "exp3_swhw": 7
+  },
+  "duration_s": 45.54579593800008,
+  "max_energy_balance_error_kwh": 1.4567547168553574e-10,
+  "pad_utilization_max": 0.9980649641561377,
+  "pad_utilization_min": 0.3279442606013201,
+  "peak_rss_bytes": 190844928,
+  "pid": 2650891,
+  "row_count": 130,
+  "seed": 10020,
+  "status": "COMPLETED"
+}
