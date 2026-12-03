@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 
 REGIMES=("good","moderate","severe")
-POLICY_ORDER=("C1","C2","C3","C4-Mean","C4-Risk-0.05","C5-MILP")
+POLICY_ORDER=("C1","C2","C3","C4-Mean","C4-Risk-0.05","C4-Risk-0.10","C4-Risk-0.20","C4-Risk-0.50","C5-MILP")
 MODE_ORDER=("aligned_constant","mean_matched_constant","variable_noisy")
 CASE_ORDER=("H0_Baseline","H1a_SW_C4Risk","H1b_SW_C5MILP","H2_HW_2Pads","H3_HW_GoodAlign","H4_HW_5kW","H5_Combined")
 COLORS={"aligned_constant":"#4C78A8","mean_matched_constant":"#F2A541","variable_noisy":"#D9534F"}
@@ -49,8 +49,9 @@ def fig1_variability_effect(summary_csv,outdir):
     _save(fig,outdir,"fig1_variability_effect")
 
 def fig2_policy_tradeoff(summary_csv,outdir):
-    df=pd.read_csv(summary_csv); df=df[df.policy.isin(POLICY_ORDER)]
-    fig,axes=plt.subplots(1,2,figsize=(15,5.4)); x=np.arange(len(POLICY_ORDER)); width=.24
+    df=pd.read_csv(summary_csv)
+    if set(df.policy.unique()) != set(POLICY_ORDER): raise ValueError(f"policy figure requires exactly {POLICY_ORDER}; found {sorted(df.policy.unique())}")
+    fig,axes=plt.subplots(1,2,figsize=(18,5.4)); x=np.arange(len(POLICY_ORDER)); width=.24
     for ax,metric,title,scale,ylabel in ((axes[0],"completion_rate","Completion rate",100.,"Task completion rate (%)"),(axes[1],"mean_censored_waiting_delay_s","Censored waiting delay",1/60.,"Censored waiting delay (min)")):
         for j,regime in enumerate(REGIMES):
             g=df[df.regime==regime].set_index("policy").reindex(POLICY_ORDER)

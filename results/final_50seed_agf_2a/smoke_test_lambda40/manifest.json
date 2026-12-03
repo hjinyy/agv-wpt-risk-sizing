@@ -1,0 +1,84 @@
+{
+  "actual_rows": 12,
+  "alignment_regime": "moderate",
+  "arrival_rate_per_hour": 40.0,
+  "expected_per_run_checks": {
+    "abs_energy_balance_error_kwh_lt": 1e-06,
+    "pad_utilization_range": [
+      0.0,
+      1.0
+    ]
+  },
+  "expected_rows": 12,
+  "nominal_power_kw": 3.0,
+  "pad_counts": [
+    1,
+    2
+  ],
+  "policies": [
+    "C1",
+    "C3",
+    "C4-Risk-0.05"
+  ],
+  "profile": "agf_2a",
+  "raw_sha256": "a9f8c1901bd322e8f9ba7553908e193d33c1e1ca99323e73063a847baecaf8ca",
+  "run_cases": [
+    {
+      "num_pads": 1,
+      "policy": "C1"
+    },
+    {
+      "num_pads": 1,
+      "policy": "C3"
+    },
+    {
+      "num_pads": 1,
+      "policy": "C4-Risk-0.05"
+    },
+    {
+      "num_pads": 2,
+      "policy": "C3"
+    }
+  ],
+  "same_seed_scenario_reused_across_pads_and_policies": true,
+  "sanity_gate": {
+    "one_pad_completion_55_to_85_percent_all_three_policies": false,
+    "rho_by_pad": {
+      "1": {
+        "rho_eff": 1.3747077877009366,
+        "rho_mean": 0.8287049171937506
+      },
+      "2": {
+        "rho_eff": 0.6873538938504683,
+        "rho_mean": 0.4143524585968753
+      }
+    },
+    "two_pad_C3_completion_at_least_90_percent": true,
+    "two_pad_C3_target_95_percent": true
+  },
+  "seed_block_reused_from_prior_domain_run": true,
+  "seeds": [
+    10007,
+    10008,
+    10009
+  ],
+  "smoke_output_directory": "results/final_50seed_agf_2a/smoke_test_lambda40",
+  "source_sha256": {
+    "configs/agf_2a/base.yaml": "08e997599fbc8fae2f5d180a6690600dee6fd4bf3badc358fbf122695de53c87",
+    "configs/agf_2a/exp1_variability.yaml": "a1b7cd9b6372b12a16fd305a80517d304e546b43dac3d25f2b239d5ce9936ecd",
+    "configs/agf_2a/exp2_risk_policies.yaml": "40b034bbb692ca98334d89f8e8440bcafab1ab20d4dde6e10b820c3f23bd1e0b",
+    "configs/agf_2a/exp3_sizing_swhw.yaml": "1a7ae7cc118f25d6b331c68b37fc34dc3d3cd4db54c674658bb53c8e02013c86",
+    "data/wpt_table_agf_2a.csv": "07d1586495de623337723beb010ce6dd22737b9c2ef19f78369a13299b1249fd",
+    "scripts/profile_paths.py": "30f056684102a45a3b736853838febac12b60306d300a73ff35a295ff7a34ee5",
+    "scripts/run_agf_2a_smoke.py": "bfce67203be2d610b2a61b02a0848a2d870684ef0e76842ee42f01a2522d8635",
+    "scripts/run_pilot_policies.py": "ed697d633fe18ad3470ef29a8a5bc3f8e45d1749635069071292884ece53a225",
+    "scripts/run_sizing_swhw.py": "1a4150ffc1cf5b1c2df644983a9cb95c201b6f6428d2a32d09a5f48d5e335f7f",
+    "src/models/entities.py": "72bcc2046bece0e3ab62d96bca42e4aab2ae865b14431130008944035f5fefa1",
+    "src/models/scenario.py": "4ba112bdc249748a1f07292ca11e12c733b56028feba21ec4ef3ef78021e6801",
+    "src/models/wpt.py": "fb28cfd7f2512f4133210b8a14658ce6467b3003cda8fa6f0b88c0e37dbef532",
+    "src/policies/c4_risk.py": "d4211461d45202ca1bfd847ad2589d3839b4380f17ae31fdf782dfdc7417d321",
+    "src/sim/engine.py": "4cbb54590a70df4a14fa306d483605d66a91069a21715e4004db179e45b20539"
+  },
+  "status": "SANITY_FAILED",
+  "summary_sha256": "efd71e8acf97d4125e62a65d4b7cb7445d2682f34dfeb976f2dda584625f6b17"
+}

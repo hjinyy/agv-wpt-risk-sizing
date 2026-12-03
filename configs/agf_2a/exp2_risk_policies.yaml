@@ -1,0 +1,7 @@
+base_config: configs/agf_2a/base.yaml
+pilot:
+  seeds: [9000, 9001, 9002, 9003, 9004, 9005, 9006, 9007, 9008, 9009]
+  regimes: [good, moderate, severe]
+  wpt_mode: variable_noisy
+  policies: [C1, C2, C3, C4-Mean, C4-Risk-0.50, C4-Risk-0.20, C4-Risk-0.10, C4-Risk-0.05, C5-MILP]
+  charging_opportunities: 10000

@@ -1,0 +1,62 @@
+{
+  "alignment_regime": "moderate",
+  "arrival_rates_per_hour": [
+    50.0,
+    55.0,
+    60.0
+  ],
+  "attempt_status_counts": {
+    "COMPLETED": 36
+  },
+  "completed_rows": 36,
+  "expected_rows": 36,
+  "nominal_power_kw": 3.0,
+  "profile": "agf_2a",
+  "raw_sha256": "9e93d5846503108ba8209de7a1e0ae1784ecd310c2ef7b6051212ee469e00c3b",
+  "run_cases": [
+    {
+      "num_pads": 1,
+      "policy": "C1"
+    },
+    {
+      "num_pads": 1,
+      "policy": "C3"
+    },
+    {
+      "num_pads": 1,
+      "policy": "C4-Risk-0.05"
+    },
+    {
+      "num_pads": 2,
+      "policy": "C3"
+    }
+  ],
+  "seed_provenance": {
+    "explicitly_reused_for_user_requested_lambda_calibration": true,
+    "previous_smoke_paths_preserved": [
+      "results/final_50seed_agf_2a/smoke_test/",
+      "results/final_50seed_agf_2a/smoke_test_lambda40/"
+    ],
+    "seeds": [
+      10007,
+      10008,
+      10009
+    ]
+  },
+  "source_sha256": {
+    "configs/agf_2a/base.yaml": "08e997599fbc8fae2f5d180a6690600dee6fd4bf3badc358fbf122695de53c87",
+    "data/wpt_table_agf_2a.csv": "07d1586495de623337723beb010ce6dd22737b9c2ef19f78369a13299b1249fd",
+    "scripts/run_agf_2a_lambda_sweep.py": "46d9d72bdd30c3926034e563f4d05016be497f50e1b538de73d4f6d0b6fc542a",
+    "scripts/run_pilot_policies.py": "ed697d633fe18ad3470ef29a8a5bc3f8e45d1749635069071292884ece53a225",
+    "scripts/run_pilot_variability.py": "721aefee82fb0949d0f4fe25170af749c2e4289c4bd71fa5d22bb1e8e0cd9f5d",
+    "scripts/run_sizing_swhw.py": "1a4150ffc1cf5b1c2df644983a9cb95c201b6f6428d2a32d09a5f48d5e335f7f",
+    "src/models/entities.py": "72bcc2046bece0e3ab62d96bca42e4aab2ae865b14431130008944035f5fefa1",
+    "src/models/scenario.py": "4ba112bdc249748a1f07292ca11e12c733b56028feba21ec4ef3ef78021e6801",
+    "src/models/wpt.py": "fb28cfd7f2512f4133210b8a14658ce6467b3003cda8fa6f0b88c0e37dbef532",
+    "src/policies/c4_risk.py": "d4211461d45202ca1bfd847ad2589d3839b4380f17ae31fdf782dfdc7417d321",
+    "src/sim/engine.py": "4cbb54590a70df4a14fa306d483605d66a91069a21715e4004db179e45b20539"
+  },
+  "status": "COMPLETED",
+  "summary_sha256": "e4d46415be463636989c3f2032b695dd08e5f2152f85e9161aeb384913bb8af4",
+  "wpt_mode": "variable_noisy"
+}

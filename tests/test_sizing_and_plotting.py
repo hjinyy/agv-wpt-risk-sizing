@@ -45,7 +45,7 @@ def test_figure_generation_smoke(tmp_path):
                 variability.append({"regime":regime,"policy":policy,"wpt_mode":mode,"completion_rate_mean":.8-ri*.1-mi*.03,"completion_rate_sd":.02,"rho_mean":.8+ri*.2,"rho_eff":.9+ri*.3})
     policies=[]
     for ri,regime in enumerate(regimes):
-        for pi,policy in enumerate(("C1","C2","C3","C4-Mean","C4-Risk-0.05","C5-MILP")):
+        for pi,policy in enumerate(("C1","C2","C3","C4-Mean","C4-Risk-0.05","C4-Risk-0.10","C4-Risk-0.20","C4-Risk-0.50","C5-MILP")):
             policies.append({"regime":regime,"policy":policy,"completion_rate_mean":.85-ri*.1-pi*.01,"completion_rate_sd":.02,"mean_censored_waiting_delay_s_mean":10000+ri*2000+pi*100,"mean_censored_waiting_delay_s_sd":300,"urgent_on_time_rate_mean":.5,"urgent_on_time_rate_sd":.03})
     sizing=[]
     for regime in regimes:

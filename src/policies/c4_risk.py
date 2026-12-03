@@ -8,10 +8,15 @@ class C4RiskPolicy(BaseChargingPolicy):
     mandatory_target_soc = 0.90
     name = "C4-Risk"
 
-    def __init__(self, epsilon: float | None = None):
+    def __init__(self, epsilon: float | None = None, opportunity_min_duration_s: float = 60.0,
+                 opportunity_max_duration_s: float = 300.0):
         if epsilon is not None and not 0.0 < float(epsilon) <= 0.5:
             raise ValueError("epsilon must be in (0, 0.5], or None for C4-Mean")
         self.epsilon = None if epsilon is None else float(epsilon)
+        self.opportunity_min_duration_s = float(opportunity_min_duration_s)
+        self.opportunity_max_duration_s = float(opportunity_max_duration_s)
+        if self.opportunity_min_duration_s <= 0 or self.opportunity_max_duration_s < self.opportunity_min_duration_s:
+            raise ValueError("opportunity charge duration bounds must satisfy 0 < min <= max")
         self.name = "C4-Mean" if self.epsilon is None else f"C4-Risk-{self.epsilon:.2f}"
         self.last_required_times_s: dict[int, float] = {}
 
@@ -45,10 +50,12 @@ class C4RiskPolicy(BaseChargingPolicy):
             soc=float(obs.agv_socs[agv])
             if req<=0 and urgent_backlog and soc>0.70: continue
             priority=(0 if soc<=obs.soc_critical else 1,-min(1.0,duration/600.0),soc,agv)
-            charge_s=min(300.0,max(60.0,duration)) if req>0 else 60.0
+            charge_s=min(self.opportunity_max_duration_s,max(self.opportunity_min_duration_s,duration)) if req>0 else self.opportunity_min_duration_s
             scored.append((priority,agv,charge_s))
         scored.sort(key=lambda x:x[0])
         return [ChargeDecision(agv,pad,duration) for (_,agv,duration),pad in zip(scored,sorted(obs.free_pad_ids))]
 
 class C4MeanPolicy(C4RiskPolicy):
-    def __init__(self): super().__init__(epsilon=None)
+    def __init__(self, opportunity_min_duration_s: float = 60.0, opportunity_max_duration_s: float = 300.0):
+        super().__init__(epsilon=None, opportunity_min_duration_s=opportunity_min_duration_s,
+                         opportunity_max_duration_s=opportunity_max_duration_s)

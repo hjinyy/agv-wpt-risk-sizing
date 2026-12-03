@@ -1,0 +1,9 @@
+{
+  "energy_balance_error_kwh": 1.1723955140041653e-13,
+  "pad_utilization": 0.9612397590497755,
+  "pads": 1,
+  "policy": "C3",
+  "profile": "agf_2a",
+  "seed": 10007,
+  "status": "COMPLETED"
+}

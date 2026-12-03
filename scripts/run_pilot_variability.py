@@ -7,21 +7,23 @@ import yaml
 import numpy as np
 import pandas as pd
 from src.models.scenario import ScenarioGenerator
-from src.models.wpt import WPTModel
+from src.models.wpt import model_from_config
+from src.models.entities import task_travel_terms
 from src.policies import C1ThresholdPolicy, C2IdleFCFSPolicy, C3LowSOCPolicy
 from src.sim.engine import DESEngine
+from scripts.profile_paths import resolve_experiment_paths, validate_config_output
 
 POLICIES={"C1":C1ThresholdPolicy,"C2":C2IdleFCFSPolicy,"C3":C3LowSOCPolicy}
 METRICS=("completion_rate","mean_waiting_delay_s","urgent_on_time_rate","pad_utilization","min_soc","charging_abort_count")
 
 def _generator(base, seed, regime, noisy=True):
     f=base["fleet"]; w=base["warehouse"]; l=base["workload"]; s=base["simulation"]; p=base["wpt"]
-    model=WPTModel(p["data_path"],p["nominal_power_kw"],p["p_min_usable_kw"])
-    return ScenarioGenerator(seed,s["horizon_s"],l["arrival_rate_per_hour"],tuple(w["picking_distances_m"]),l["urgent_ratio"],f["num_agvs"],f["init_soc_min"],f["init_soc_max"],speed_m_s=f["speed_m_s"],picking_service_s=w["picking_service_s"],staging_service_s=w["staging_service_s"],drive_energy_kwh_per_km=f["drive_energy_kwh_per_km"],aux_power_kw=f["aux_power_kw"],deadline_kind=l["deadline_kind"],urgent_slack_s=l["urgent_slack_s"],normal_slack_s=l["normal_slack_s"],wpt_model=model,alignment_regime=regime,prediction_error_enabled=noisy)
+    model=model_from_config(p)
+    return ScenarioGenerator(seed,s["horizon_s"],l["arrival_rate_per_hour"],tuple(w["picking_distances_m"]),l["urgent_ratio"],f["num_agvs"],f["init_soc_min"],f["init_soc_max"],speed_m_s=f.get("speed_m_s",1.0),picking_service_s=w["picking_service_s"],staging_service_s=w["staging_service_s"],drive_energy_kwh_per_km=f["drive_energy_kwh_per_km"],aux_power_kw=f["aux_power_kw"],loaded_speed_m_s=f.get("loaded_speed_m_s"),unloaded_speed_m_s=f.get("unloaded_speed_m_s"),drive_power_kw=f.get("drive_power_kw"),deadline_kind=l["deadline_kind"],urgent_slack_s=l["urgent_slack_s"],normal_slack_s=l["normal_slack_s"],wpt_model=model,alignment_regime=regime,prediction_error_enabled=noisy)
 
 def _theory(base, regime, mode):
     f=base["fleet"]; w=base["warehouse"]; l=base["workload"]; p=base["wpt"]
-    m=WPTModel(p["data_path"],p["nominal_power_kw"],p["p_min_usable_kw"])
+    m=model_from_config(p)
     noisy = mode in ("variable_noisy", "mean_matched_constant")
     if mode == "aligned_constant":
         mean = float(p["nominal_power_kw"])
@@ -32,8 +34,9 @@ def _theory(base, regime, mode):
         harmonic=mean if mode=="mean_matched_constant" else m.harmonic_mean_power_kw(dist)
     # Expected workload power (kW) = jobs/hour * mean energy/job.
     d=np.mean(w["picking_distances_m"])
-    service=2*d/f["speed_m_s"]+w["picking_service_s"]+w["staging_service_s"]
-    energy=f["drive_energy_kwh_per_km"]*(2*d/1000)+f["aux_power_kw"]*service/3600
+    travel_s,drive_energy=task_travel_terms(d,f.get("speed_m_s",1.0),f["drive_energy_kwh_per_km"],loaded_speed_m_s=f.get("loaded_speed_m_s"),unloaded_speed_m_s=f.get("unloaded_speed_m_s"),drive_power_kw=f.get("drive_power_kw"))
+    service=travel_s+w["picking_service_s"]+w["staging_service_s"]
+    energy=drive_energy+f["aux_power_kw"]*service/3600
     demand=l["arrival_rate_per_hour"]*energy
     return demand/(p["num_pads"]*mean), demand/(p["num_pads"]*harmonic)
 
@@ -68,8 +71,8 @@ def render_markdown(summary):
     return "\n".join(lines)
 
 def run_experiment(config_path="configs/exp1_variability.yaml", output_dir="results/pilot_exp1", seeds=None):
-    cfg=yaml.safe_load(Path(config_path).read_text()); base=yaml.safe_load(Path(cfg["base_config"]).read_text())
-    p=base["wpt"]; model=WPTModel(p["data_path"],p["nominal_power_kw"],p["p_min_usable_kw"]); out=Path(output_dir); out.mkdir(parents=True,exist_ok=True)
+    cfg=yaml.safe_load(Path(config_path).read_text()); base_path=Path(cfg["base_config"]); base_path=base_path if base_path.is_absolute() else ROOT/base_path; base=yaml.safe_load(base_path.read_text())
+    p=base["wpt"]; model=model_from_config(p); out=validate_config_output(base,output_dir); out.mkdir(parents=True,exist_ok=True)
     reps=cfg["pilot"]; seed_list=list(seeds if seeds is not None else reps["seeds"]); raw=[]; engine=DESEngine(base)
     for regime, policy_name, seed in itertools.product(reps["regimes"],reps["policies"],seed_list):
         dist=model.get_realized_distribution(regime,True); matched=(model.mean_power_kw(dist),model.effective_usable_eta(dist))
@@ -92,5 +95,7 @@ def run_experiment(config_path="configs/exp1_variability.yaml", output_dir="resu
     return raw_df,summary
 
 if __name__=="__main__":
-    parser=argparse.ArgumentParser(); parser.add_argument("--config",default="configs/exp1_variability.yaml"); parser.add_argument("--output",default="results/pilot_exp1")
-    args=parser.parse_args(); run_experiment(args.config,args.output)
+    parser=argparse.ArgumentParser(); parser.add_argument("--profile",choices=("baseline","agf_2a"),default="baseline")
+    parser.add_argument("--config",default=None); parser.add_argument("--output",default=None)
+    args=parser.parse_args(); config,output=resolve_experiment_paths(args.profile,"exp1",args.config,args.output)
+    run_experiment(config,output)

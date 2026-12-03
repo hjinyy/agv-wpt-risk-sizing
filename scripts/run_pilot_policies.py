@@ -5,22 +5,31 @@ ROOT=Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path: sys.path.insert(0,str(ROOT))
 import yaml
 import pandas as pd
-from src.models.wpt import WPTModel
 from src.policies import (C1ThresholdPolicy,C2IdleFCFSPolicy,C3LowSOCPolicy,C4MeanPolicy,C4RiskPolicy,C5MILPPolicy)
 from src.sim.engine import DESEngine
 from scripts.run_pilot_variability import _generator
+from scripts.profile_paths import resolve_experiment_paths, validate_config_output
 
-POLICY_FACTORIES={
-    "C1":lambda base:C1ThresholdPolicy(),
-    "C2":lambda base:C2IdleFCFSPolicy(),
-    "C3":lambda base:C3LowSOCPolicy(),
-    "C4-Mean":lambda base:C4MeanPolicy(),
-    "C4-Risk-0.50":lambda base:C4RiskPolicy(.50),
-    "C4-Risk-0.20":lambda base:C4RiskPolicy(.20),
-    "C4-Risk-0.10":lambda base:C4RiskPolicy(.10),
-    "C4-Risk-0.05":lambda base:C4RiskPolicy(.05),
-    "C5-MILP":lambda base:C5MILPPolicy(num_pads=base["wpt"]["num_pads"]),
-}
+def make_policy(name, base):
+    charging=base.get("charging", {})
+    minimum=float(charging.get("opportunity_min_duration_s",60.0))
+    maximum=float(charging.get("opportunity_max_duration_s",300.0))
+    if name == "C1": return C1ThresholdPolicy()
+    if name == "C2": return C2IdleFCFSPolicy()
+    if name == "C3": return C3LowSOCPolicy()
+    if name == "C4-Mean": return C4MeanPolicy(minimum,maximum)
+    if name.startswith("C4-Risk-"):
+        epsilon=float(name.rsplit("-",1)[1])
+        supported=tuple(float(x) for x in charging.get("risk_epsilons",(0.05,0.10,0.20,0.50)))
+        if not any(abs(epsilon-x)<1e-12 for x in supported):
+            raise ValueError(f"{name} is not configured in charging.risk_epsilons={supported}")
+        return C4RiskPolicy(epsilon,minimum,maximum)
+    if name == "C5-MILP": return C5MILPPolicy(num_pads=base["wpt"]["num_pads"])
+    raise KeyError(f"Unknown policy: {name}")
+
+POLICY_FACTORIES={name:(lambda base, policy_name=name: make_policy(policy_name,base)) for name in (
+    "C1","C2","C3","C4-Mean","C4-Risk-0.50","C4-Risk-0.20",
+    "C4-Risk-0.10","C4-Risk-0.05","C5-MILP")}
 METRICS=("completion_rate","mean_censored_waiting_delay_s","urgent_on_time_rate","pad_utilization","min_soc","mean_terminal_soc","solver_mean_ms")
 
 def build_summary(records):
@@ -57,9 +66,8 @@ def render_markdown(summary):
     return "\n".join(lines)
 
 def run_experiment(config_path="configs/exp2_risk_policies.yaml",output_dir="results/pilot_exp2",seeds=None):
-    cfg=yaml.safe_load(Path(config_path).read_text(encoding="utf-8")); base=yaml.safe_load(Path(cfg["base_config"]).read_text(encoding="utf-8")); pilot=cfg["pilot"]
-    model=WPTModel(base["wpt"]["data_path"],base["wpt"]["nominal_power_kw"],base["wpt"]["p_min_usable_kw"])
-    out=Path(output_dir); out.mkdir(parents=True,exist_ok=True); engine=DESEngine(base); rows=[]
+    cfg=yaml.safe_load(Path(config_path).read_text(encoding="utf-8")); base_path=Path(cfg["base_config"]); base_path=base_path if base_path.is_absolute() else ROOT/base_path; base=yaml.safe_load(base_path.read_text(encoding="utf-8")); pilot=cfg["pilot"]
+    out=validate_config_output(base,output_dir); out.mkdir(parents=True,exist_ok=True); engine=DESEngine(base); rows=[]
     seed_list=list(seeds if seeds is not None else pilot["seeds"])
     for regime,seed in itertools.product(pilot["regimes"],seed_list):
         scenario=_generator(base,seed,regime,True).generate(pilot.get("charging_opportunities",10000))
@@ -76,5 +84,7 @@ def run_experiment(config_path="configs/exp2_risk_policies.yaml",output_dir="res
     return raw,summary
 
 if __name__=="__main__":
-    parser=argparse.ArgumentParser(); parser.add_argument("--config",default="configs/exp2_risk_policies.yaml"); parser.add_argument("--output",default="results/pilot_exp2")
-    args=parser.parse_args(); run_experiment(args.config,args.output)
+    parser=argparse.ArgumentParser(); parser.add_argument("--profile",choices=("baseline","agf_2a"),default="baseline")
+    parser.add_argument("--config",default=None); parser.add_argument("--output",default=None)
+    args=parser.parse_args(); config,output=resolve_experiment_paths(args.profile,"exp2",args.config,args.output)
+    run_experiment(config,output)

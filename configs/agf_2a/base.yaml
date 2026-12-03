@@ -1,0 +1,46 @@
+profile: agf_2a
+simulation:
+  horizon_s: 86400.0
+  seed: 10007
+fleet:
+  num_agvs: 6
+  loaded_speed_m_s: 1.5
+  unloaded_speed_m_s: 2.5
+  battery_capacity_kwh: 5.0
+  init_soc_min: 0.50
+  init_soc_max: 0.80
+  soc_min: 0.15
+  soc_critical: 0.20
+  soc_max: 0.90
+  drive_power_kw: 1.5
+  drive_energy_kwh_per_km: 0.20  # legacy fallback; drive_power_kw is active for this profile
+  aux_power_kw: 0.05
+warehouse:
+  picking_distances_m: [40.0, 50.0, 60.0, 70.0, 80.0]
+  picking_service_s: 45.0
+  staging_service_s: 45.0
+  detour_one_way_m: 5.0
+workload:
+  arrival_rate_per_hour: 60.0
+  urgent_ratio: 0.20
+  deadline_kind: service_time_plus_urgency_slack
+  urgent_slack_s: 240.0
+  normal_slack_s: 480.0
+wpt:
+  data_path: data/wpt_table_agf_2a.csv
+  num_pads: 1
+  nominal_power_kw: 3.0
+  p_min_usable_kw: 0.10
+  redock_penalty_s: 30.0
+  alignment_regime: moderate
+  prediction_error_enabled: true
+  prediction_error_steps: [-1, 0, 1]
+  prediction_error_probabilities: [0.20, 0.60, 0.20]
+  regime_probabilities:
+    good: [0.55, 0.35, 0.10, 0.0, 0.0, 0.0, 0.0, 0.0]
+    moderate: [0.0, 0.0, 0.0, 0.20, 0.35, 0.30, 0.15, 0.0]
+    severe: [0.0, 0.0, 0.0, 0.0, 0.10, 0.35, 0.30, 0.25]
+charging:
+  opportunity_min_duration_s: 60.0
+  opportunity_max_duration_s: 300.0
+  risk_epsilons: [0.05, 0.10, 0.20, 0.50]

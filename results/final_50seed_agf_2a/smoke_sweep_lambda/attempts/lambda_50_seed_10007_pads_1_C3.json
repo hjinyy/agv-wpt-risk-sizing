@@ -1,0 +1,10 @@
+{
+  "arrival_rate_per_hour": 50.0,
+  "energy_balance_error_kwh": 8.704148513061227e-14,
+  "num_pads": 1,
+  "pad_utilization": 0.9882099165466212,
+  "policy": "C3",
+  "profile": "agf_2a",
+  "seed": 10007,
+  "status": "COMPLETED"
+}

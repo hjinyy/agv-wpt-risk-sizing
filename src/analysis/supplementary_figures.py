@@ -411,10 +411,11 @@ def _write_notes(root: Path, diagnostics: pd.DataFrame) -> Path:
     by_basis = diagnostics.set_index("rho_basis")
     rho_mean = by_basis.loc["rho_mean"]
     rho_eff = by_basis.loc["rho_eff"]
+    profile=json.loads((root / "manifest.json").read_text()).get("profile","baseline")
     lines = [
         "# Figure order, data locations, and notes",
         "",
-        "All plotted files are PNG/PDF in `results/final_50seed/figures/`. Machine-readable plot data and this note live in `results/final_50seed/figure_data/`.",
+        f"All plotted files are PNG/PDF in `{root.name}/figures/`. Machine-readable plot data and this note live in `{root.name}/figure_data/`.",
         "",
         "## Requested story order",
         "",
@@ -438,7 +439,7 @@ def _write_notes(root: Path, diagnostics: pd.DataFrame) -> Path:
         "",
         "## Provenance and validation",
         "",
-        "Sources are the completed final 50-seed raw/summary/paired-stat CSVs under `results/final_50seed/`; no simulation was rerun and no model/policy code was changed. The generator checks exact seeds 10007–10056, expected row counts, per-cell replication counts, energy residuals below 1e-6 kWh, pad utilization in [0,1], and relevant stored summary values before plotting.",
+        f"Sources are the completed 50-seed `{profile}` raw/summary/paired-stat CSVs under `{root.name}/`; this generator only post-processes stored results and does not rerun simulations. The manifest records the profile, exact seed provenance, and source hashes. It checks exact seeds 10007–10056, expected row counts, per-cell replication counts, energy residuals below 1e-6 kWh, pad utilization in [0,1], and relevant stored summary values before plotting.",
         "",
         "Mapping applied exactly as requested: Fig. 6→2, Fig. 2→3, Fig. 7→4, Fig. 3→5, Fig. 5→6, Fig. 8→7, Fig. 4→8, and Fig. 7→9.",
         "",

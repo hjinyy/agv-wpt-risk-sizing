@@ -4,7 +4,8 @@ import heapq
 import itertools
 import yaml
 import numpy as np
-from src.models.wpt import WPTModel
+from src.models.wpt import model_from_config
+from src.models.entities import task_travel_terms
 from src.models.scenario import ScenarioGenerator
 from src.policies.base import Observation, ChargeDecision
 from src.sim.metrics import SimulationResult
@@ -19,11 +20,11 @@ class DESEngine:
 
     def run(self, policy, scenario=None, *, seed=None):
         c=self.config; sim=c.get("simulation",{}); fleet=c.get("fleet",{}); wh=c.get("warehouse",{}); work=c.get("workload",{}); wc=c.get("wpt",{})
-        T=float(sim.get("horizon_s",86400.)); cap=float(fleet.get("battery_capacity_kwh",5.)); pmin=float(wc.get("p_min_usable_kw",.1)); penalty=float(wc.get("redock_penalty_s",30.)); aux=float(fleet.get("aux_power_kw",.05)); drive=float(fleet.get("drive_energy_kwh_per_km",.2)); speed=float(fleet.get("speed_m_s",1.)); detour=float(wh.get("detour_one_way_m",5.)); socmin=float(fleet.get("soc_min",.15)); socmax=float(fleet.get("soc_max",.9)); max_retries=5
-        if speed<=0 or cap<=0: raise ValueError("speed_m_s and battery_capacity_kwh must be positive")
-        model=WPTModel(wc.get("data_path","data/wpt_table2.csv"),float(wc.get("nominal_power_kw",3.)),pmin)
+        T=float(sim.get("horizon_s",86400.)); cap=float(fleet.get("battery_capacity_kwh",5.)); pmin=float(wc.get("p_min_usable_kw",.1)); penalty=float(wc.get("redock_penalty_s",30.)); aux=float(fleet.get("aux_power_kw",.05)); drive=float(fleet.get("drive_energy_kwh_per_km",.2)); speed=float(fleet.get("speed_m_s",1.)); loaded_speed=float(fleet.get("loaded_speed_m_s",speed)); unloaded_speed=float(fleet.get("unloaded_speed_m_s",speed)); drive_power=fleet.get("drive_power_kw"); detour=float(wh.get("detour_one_way_m",5.)); socmin=float(fleet.get("soc_min",.15)); socmax=float(fleet.get("soc_max",.9)); max_retries=5
+        if min(speed,loaded_speed,unloaded_speed)<=0 or cap<=0: raise ValueError("travel speeds and battery_capacity_kwh must be positive")
+        model=model_from_config(wc)
         if scenario is None:
-            gen=ScenarioGenerator(seed if seed is not None else sim.get("seed",9000),T,float(work.get("arrival_rate_per_hour",90.)),tuple(wh.get("picking_distances_m",[40,50,60,70,80])),float(work.get("urgent_ratio",.2)),int(fleet.get("num_agvs",6)),float(fleet.get("init_soc_min",.5)),float(fleet.get("init_soc_max",.8)),speed_m_s=speed,picking_service_s=float(wh.get("picking_service_s",45)),staging_service_s=float(wh.get("staging_service_s",45)),drive_energy_kwh_per_km=drive,aux_power_kw=aux,deadline_kind=work.get("deadline_kind","service_time_plus_urgency_slack"),urgent_slack_s=float(work.get("urgent_slack_s",240)),normal_slack_s=float(work.get("normal_slack_s",480)),wpt_model=model,alignment_regime=wc.get("alignment_regime","moderate"),prediction_error_enabled=bool(wc.get("prediction_error_enabled",True)))
+            gen=ScenarioGenerator(seed if seed is not None else sim.get("seed",9000),T,float(work.get("arrival_rate_per_hour",90.)),tuple(wh.get("picking_distances_m",[40,50,60,70,80])),float(work.get("urgent_ratio",.2)),int(fleet.get("num_agvs",6)),float(fleet.get("init_soc_min",.5)),float(fleet.get("init_soc_max",.8)),speed_m_s=speed,picking_service_s=float(wh.get("picking_service_s",45)),staging_service_s=float(wh.get("staging_service_s",45)),drive_energy_kwh_per_km=drive,aux_power_kw=aux,loaded_speed_m_s=loaded_speed if "loaded_speed_m_s" in fleet else None,unloaded_speed_m_s=unloaded_speed if "unloaded_speed_m_s" in fleet else None,drive_power_kw=drive_power,deadline_kind=work.get("deadline_kind","service_time_plus_urgency_slack"),urgent_slack_s=float(work.get("urgent_slack_s",240)),normal_slack_s=float(work.get("normal_slack_s",480)),wpt_model=model,alignment_regime=wc.get("alignment_regime","moderate"),prediction_error_enabled=bool(wc.get("prediction_error_enabled",True)))
             scenario=gen.generate(max(10000,int(T*float(work.get("arrival_rate_per_hour",90))/3600*3)))
         tasks=sorted((t for t in scenario["tasks"] if 0<=t.arrival_s<T),key=lambda t:(t.arrival_s,t.task_id)); soc=np.asarray(scenario["initial_socs"],float).copy(); n=len(soc); num_pads=max(0,int(wc.get("num_pads",1)))
         states=["IDLE"]*n; idle_since=[0.]*n; pad_owner=[None]*num_pads; pad_free=[True]*num_pads; waiting_since={}; retries=[0]*n; pending=[]; events=[]; sequence=itertools.count(); action_id=itertools.count(); active={}; completion=[]; waiting_delays=[]; tardies=[]
@@ -34,8 +35,9 @@ class DESEngine:
         mean_power=float(stats.get("mean_power_kw",model.mean_power_kw(probs))); harmonic=float(stats.get("harmonic_mean_power_kw",model.harmonic_mean_power_kw(probs)))
         quantiles={float(eps):float(q) for eps,q in scenario.get("wpt_quantiles",{eps:model.power_quantile_kw(probs,eps) for eps in (.05,.10,.20,.50)}).items()}
         mean_dist=float(np.mean(wh.get("picking_distances_m",[40.,50.,60.,70.,80.])))
-        mean_service=2.*mean_dist/speed+float(wh.get("picking_service_s",45.))+float(wh.get("staging_service_s",45.))
-        expected_task_energy=drive*(2.*mean_dist/1000.)+aux*mean_service/3600.
+        travel_s,expected_drive_energy=task_travel_terms(mean_dist,speed,drive,loaded_speed_m_s=loaded_speed if "loaded_speed_m_s" in fleet else None,unloaded_speed_m_s=unloaded_speed if "unloaded_speed_m_s" in fleet else None,drive_power_kw=drive_power)
+        mean_service=travel_s+float(wh.get("picking_service_s",45.))+float(wh.get("staging_service_s",45.))
+        expected_task_energy=expected_drive_energy+aux*mean_service/3600.
         arrival_rate=float(work.get("arrival_rate_per_hour",90.))/3600.
         soc_critical=float(fleet.get("soc_critical",.20))
         obs_stats={"mean_power_kw":mean_power,"harmonic_mean_power_kw":harmonic,"p_min_usable_kw":pmin}
@@ -82,7 +84,12 @@ class DESEngine:
             nonlocal wi
             if not pad_free[pad] or states[agv] not in ("IDLE","WAITING_FOR_PAD"): return False
             pad_free[pad]=False; pad_owner[pad]=agv; states[agv]="CHARGING"
-            dtime=2.*detour/speed; de=drive*(2.*detour/1000.)+aux*dtime/3600.; out_start=float(now); pad_start=out_start+dtime
+            if drive_power is None:
+                dtime=2.*detour/speed; de=drive*(2.*detour/1000.)+aux*dtime/3600.
+            else:
+                dtime=detour/unloaded_speed
+                de=(float(drive_power)+aux)*dtime/3600.
+            out_start=float(now); pad_start=out_start+dtime
             r=realizations.get(wi); wi+=1
             if r is None: power=mean_power; eta=.8; usable=power>=pmin
             else: power=float(r.real_power_kw); eta=float(r.real_eta); usable=bool(r.is_usable) and power>=pmin

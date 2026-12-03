@@ -6,14 +6,17 @@ if str(ROOT) not in sys.path: sys.path.insert(0,str(ROOT))
 import numpy as np
 import pandas as pd
 import yaml
-from src.models.wpt import WPTModel
-from src.policies import C3LowSOCPolicy,C4RiskPolicy,C5MILPPolicy
+from src.models.wpt import model_from_config
+from src.models.entities import task_travel_terms
+from src.policies import C5MILPPolicy
 from src.sim.engine import DESEngine
 from src.analysis.stats import paired_comparison,benjamini_hochberg
 from scripts.run_pilot_variability import _generator
+from scripts.run_pilot_policies import make_policy
+from scripts.profile_paths import resolve_experiment_paths, validate_config_output
 
 METRICS=("completion_rate","mean_censored_waiting_delay_s","urgent_on_time_rate","pad_utilization","min_soc","mean_terminal_soc")
-POLICY_FACTORY={"C3":lambda base:C3LowSOCPolicy(),"C4-Risk-0.05":lambda base:C4RiskPolicy(.05),"C5-MILP":lambda base:C5MILPPolicy(num_pads=base["wpt"]["num_pads"])}
+POLICY_FACTORY={name:(lambda base, policy_name=name: make_policy(policy_name,base)) for name in ("C3","C4-Risk-0.05","C5-MILP")}
 CASE_METRICS=("completion_rate","mean_censored_waiting_delay_s","urgent_on_time_rate","pad_utilization","min_soc","mean_terminal_soc")
 
 def _set_case(base,num_pads,power_kw,regime):
@@ -22,10 +25,12 @@ def _set_case(base,num_pads,power_kw,regime):
 
 def _rho(base):
     f=base["fleet"]; w=base["warehouse"]; l=base["workload"]; p=base["wpt"]
-    model=WPTModel(p["data_path"],p["nominal_power_kw"],p["p_min_usable_kw"])
+    model=model_from_config(p)
     probs=model.get_realized_distribution(p["alignment_regime"],True)
-    d=float(np.mean(w["picking_distances_m"])); service=2*d/f["speed_m_s"]+w["picking_service_s"]+w["staging_service_s"]
-    e=f["drive_energy_kwh_per_km"]*(2*d/1000.)+f["aux_power_kw"]*service/3600.
+    d=float(np.mean(w["picking_distances_m"]))
+    travel_s,drive_energy=task_travel_terms(d,f.get("speed_m_s",1.0),f["drive_energy_kwh_per_km"],loaded_speed_m_s=f.get("loaded_speed_m_s"),unloaded_speed_m_s=f.get("unloaded_speed_m_s"),drive_power_kw=f.get("drive_power_kw"))
+    service=travel_s+w["picking_service_s"]+w["staging_service_s"]
+    e=drive_energy+f["aux_power_kw"]*service/3600.
     demand=l["arrival_rate_per_hour"]*e
     return demand/(p["num_pads"]*model.mean_power_kw(probs)),demand/(p["num_pads"]*model.harmonic_mean_power_kw(probs))
 
@@ -81,13 +86,13 @@ def _summary_md(sizing,swhw,paired,seeds):
     return "\n".join(lines)
 
 def run_experiment(config_path="configs/exp3_sizing_swhw.yaml",output_dir="results/pilot_exp3",seeds=None):
-    cfg=yaml.safe_load(Path(config_path).read_text(encoding="utf-8")); base=yaml.safe_load(Path(cfg["base_config"]).read_text(encoding="utf-8")); pilot=cfg["pilot"]
-    seed_list=list(seeds if seeds is not None else pilot["seeds"]); out=Path(output_dir); out.mkdir(parents=True,exist_ok=True)
+    cfg=yaml.safe_load(Path(config_path).read_text(encoding="utf-8")); base_path=Path(cfg["base_config"]); base_path=base_path if base_path.is_absolute() else ROOT/base_path; base=yaml.safe_load(base_path.read_text(encoding="utf-8")); pilot=cfg["pilot"]
+    seed_list=list(seeds if seeds is not None else pilot["seeds"]); out=validate_config_output(base,output_dir); out.mkdir(parents=True,exist_ok=True)
     sizing_raw=[]
     grid=itertools.product(pilot["alignment_regimes"],cfg["sizing"]["num_pads"],cfg["sizing"]["nominal_power_kw"],seed_list)
     for regime,pads,power,seed in grid:
         c=_set_case(base,pads,power,regime); rho_mean,rho_eff=_rho(c)
-        scenario=_generator(c,seed,regime,True).generate(pilot.get("charging_opportunities",10000)); result=DESEngine(c).run(C3LowSOCPolicy(),scenario)
+        scenario=_generator(c,seed,regime,True).generate(pilot.get("charging_opportunities",10000)); result=DESEngine(c).run(make_policy("C3",c),scenario)
         if abs(result.energy_balance_error_kwh)>=1e-6 or not 0<=result.pad_utilization<=1: raise AssertionError("sizing run violated energy/pad invariant")
         sizing_raw.append({"alignment_regime":regime,"num_pads":int(pads),"nominal_power_kw":float(power),"policy":"C3","seed":int(seed),"rho_mean":rho_mean,"rho_eff":rho_eff,**{k:getattr(result,k) for k in result.__dataclass_fields__}})
     sizing_df=pd.DataFrame(sizing_raw); sizing_summary=_summarize_cells(sizing_df,["alignment_regime","num_pads","nominal_power_kw"],True)
@@ -109,5 +114,8 @@ def _parse_seeds(values):
     return [int(piece) for item in values for piece in item.split(",") if piece.strip()]
 
 if __name__=="__main__":
-    parser=argparse.ArgumentParser(); parser.add_argument("--config",default="configs/exp3_sizing_swhw.yaml"); parser.add_argument("--output",default="results/pilot_exp3"); parser.add_argument("--seeds",nargs="+",default=None,help="seed integers, optionally comma-separated")
-    args=parser.parse_args(); run_experiment(args.config,args.output,_parse_seeds(args.seeds))
+    parser=argparse.ArgumentParser(); parser.add_argument("--profile",choices=("baseline","agf_2a"),default="baseline")
+    parser.add_argument("--config",default=None); parser.add_argument("--output",default=None)
+    parser.add_argument("--seeds",nargs="+",default=None,help="seed integers, optionally comma-separated")
+    args=parser.parse_args(); config,output=resolve_experiment_paths(args.profile,"exp3",args.config,args.output)
+    run_experiment(config,output,_parse_seeds(args.seeds))

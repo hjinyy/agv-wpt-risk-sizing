@@ -17,16 +17,23 @@ FINAL_SEEDS=tuple(range(10007,10057))
 PILOT_SEEDS=set(range(9000,9010))
 FROZEN_SHA="6ae8c53ce79deccc143f788a4c9db50d1b76d80b"
 ARCHIVE_BRANCH="archive/pre-final-50seed-6ae8c53"
+AGF_FROZEN_BRANCH="archive/agf-2a-frozen"
+AGF_BASE_SHA="ee4e60fcf3bf23e5ba5f3ff3e62b2ddcc60c4a46"
+PROFILE_CONFIGS={
+    "baseline": ("configs/exp1_variability.yaml","configs/exp2_risk_policies.yaml","configs/exp3_sizing_swhw.yaml"),
+    "agf_2a": ("configs/agf_2a/exp1_variability.yaml","configs/agf_2a/exp2_risk_policies.yaml","configs/agf_2a/exp3_sizing_swhw.yaml"),
+}
 EXPECTED_PER_SEED={"exp1":36,"exp2":27,"exp3_sizing":60,"exp3_swhw":7}
 EXPECTED_TOTAL=sum(EXPECTED_PER_SEED.values())
 EXP1_METRICS=("completion_rate","mean_censored_waiting_delay_s","urgent_on_time_rate","pad_utilization")
 EXP2_METRICS=("completion_rate","mean_censored_waiting_delay_s","urgent_on_time_rate","pad_utilization","min_soc","mean_terminal_soc")
 from src.analysis.stats import paired_comparison,benjamini_hochberg
 from src.analysis.plotting import generate_all_figures
+from src.analysis.supplementary_figures import generate_additional_figures
 from scripts.run_pilot_variability import _generator,_theory
 from scripts.run_pilot_policies import POLICY_FACTORIES
 from scripts.run_sizing_swhw import _set_case,_rho,_summarize_cells,_paired_stats,_summary_md as _pilot_exp3_md
-from src.models.wpt import WPTModel
+from src.models.wpt import model_from_config
 from src.policies import C1ThresholdPolicy,C2IdleFCFSPolicy,C3LowSOCPolicy
 from src.sim.engine import DESEngine
 
@@ -58,6 +65,10 @@ def _cgroup_current():
     except (OSError,ValueError):return None
 
 def _load_yaml(rel): return yaml.safe_load((ROOT/rel).read_text(encoding="utf-8"))
+def _profile_config_paths(profile):
+    try: return PROFILE_CONFIGS[profile]
+    except KeyError as exc: raise ValueError(f"unknown simulation profile: {profile}") from exc
+
 def _validate_result(result,seed,key):
     err=float(result.energy_balance_error_kwh); util=float(result.pad_utilization)
     if not math.isfinite(err) or abs(err)>=1e-6: raise AssertionError(f"energy conservation failed seed={seed} key={key}: {err}")
@@ -78,15 +89,16 @@ def _append_jsonl(path,row):
     with open(path,"a",encoding="utf-8") as f:
         f.write(encoded); f.flush(); os.fsync(f.fileno())
 
-def _worker_one_seed(seed,part_path,attempt_path):
+def _worker_one_seed(seed,part_path,attempt_path,profile="baseline"):
     started=time.monotonic(); part_path=Path(part_path); attempt_path=Path(attempt_path)
     part_path.parent.mkdir(parents=True,exist_ok=True)
     _json_atomic(attempt_path,{"seed":seed,"status":"STARTED","started_at_utc":_now(),"pid":os.getpid()})
     if part_path.exists(): raise RuntimeError(f"refusing to overwrite existing raw part {part_path}")
     exp1=[]; exp2=[]; sizing=[]; swhw=[]
     try:
-        cfg1=_load_yaml("configs/exp1_variability.yaml"); base1=_load_yaml(cfg1["base_config"]); p1=base1["wpt"]
-        model1=WPTModel(p1["data_path"],p1["nominal_power_kw"],p1["p_min_usable_kw"])
+        cfg1_path,cfg2_path,cfg3_path=_profile_config_paths(profile)
+        cfg1=_load_yaml(cfg1_path); base1=_load_yaml(cfg1["base_config"]); p1=base1["wpt"]
+        model1=model_from_config(p1)
         for regime in cfg1["pilot"]["regimes"]:
             dist=model1.get_realized_distribution(regime,True); matched=(model1.mean_power_kw(dist),model1.effective_usable_eta(dist))
             for pname in cfg1["pilot"]["policies"]:
@@ -97,19 +109,19 @@ def _worker_one_seed(seed,part_path,attempt_path):
                     policy=POLICY_CLASSES[pname](); result=DESEngine(base1).run(policy,scenario)
                     key=f"exp1/{regime}/{pname}/{mode}"; _validate_result(result,seed,key)
                     rho_mean,rho_eff=_theory(base1,regime,mode)
-                    exp1.append(_result_row(result,policy,seed,regime=regime,policy=pname,wpt_mode=mode,rho_mean=rho_mean,rho_eff=rho_eff))
+                    exp1.append(_result_row(result,policy,seed,profile=profile,regime=regime,policy=pname,wpt_mode=mode,rho_mean=rho_mean,rho_eff=rho_eff))
                     _append_jsonl(part_path,{"experiment":"exp1","row":exp1[-1]})
 
-        cfg2=_load_yaml("configs/exp2_risk_policies.yaml"); base2=_load_yaml(cfg2["base_config"])
+        cfg2=_load_yaml(cfg2_path); base2=_load_yaml(cfg2["base_config"])
         for regime in cfg2["pilot"]["regimes"]:
             scenario=_generator(base2,seed,regime,True).generate(cfg2["pilot"].get("charging_opportunities",10000))
             for pname in cfg2["pilot"]["policies"]:
                 policy=POLICY_FACTORIES[pname](base2); result=DESEngine(base2).run(policy,scenario)
                 key=f"exp2/{regime}/{pname}"; _validate_result(result,seed,key)
-                exp2.append(_result_row(result,policy,seed,regime=regime,policy=pname,wpt_mode="variable_noisy"))
+                exp2.append(_result_row(result,policy,seed,profile=profile,regime=regime,policy=pname,wpt_mode="variable_noisy"))
                 _append_jsonl(part_path,{"experiment":"exp2","row":exp2[-1]})
 
-        cfg3=_load_yaml("configs/exp3_sizing_swhw.yaml"); base3=_load_yaml(cfg3["base_config"]); pilot3=cfg3["pilot"]
+        cfg3=_load_yaml(cfg3_path); base3=_load_yaml(cfg3["base_config"]); pilot3=cfg3["pilot"]
         for regime in pilot3["alignment_regimes"]:
             for pads in cfg3["sizing"]["num_pads"]:
                 for power in cfg3["sizing"]["nominal_power_kw"]:
@@ -117,14 +129,14 @@ def _worker_one_seed(seed,part_path,attempt_path):
                     scenario=_generator(case,seed,regime,True).generate(pilot3.get("charging_opportunities",10000))
                     policy=C3LowSOCPolicy(); result=DESEngine(case).run(policy,scenario)
                     key=f"exp3/sizing/{regime}/pads={pads}/power={power}"; _validate_result(result,seed,key)
-                    row=_result_row(result,policy,seed,alignment_regime=regime,num_pads=int(pads),nominal_power_kw=float(power),policy_name="C3",rho_mean=rho_mean,rho_eff=rho_eff)
+                    row=_result_row(result,policy,seed,profile=profile,alignment_regime=regime,num_pads=int(pads),nominal_power_kw=float(power),policy_name="C3",rho_mean=rho_mean,rho_eff=rho_eff)
                     row["feasible_seed"]=bool(result.completion_rate>=.95 and result.min_soc>=.15 and result.soc_min_violation_count==0)
                     sizing.append(row); _append_jsonl(part_path,{"experiment":"exp3_sizing","row":row})
         for case_cfg in cfg3["swhw_cases"]:
             case=_set_case(base3,case_cfg["num_pads"],case_cfg["nominal_power_kw"],case_cfg["alignment_regime"]); rho_mean,rho_eff=_rho(case)
             policy=POLICY_FACTORIES[case_cfg["policy"]](case); scenario=_generator(case,seed,case_cfg["alignment_regime"],True).generate(pilot3.get("charging_opportunities",10000))
             result=DESEngine(case).run(policy,scenario); key=f"exp3/swhw/{case_cfg['case']}"; _validate_result(result,seed,key)
-            row=_result_row(result,policy,seed,case=case_cfg["case"],policy=case_cfg["policy"],num_pads=int(case_cfg["num_pads"]),nominal_power_kw=float(case_cfg["nominal_power_kw"]),alignment_regime=case_cfg["alignment_regime"],wpt_mode="variable_noisy",rho_mean=rho_mean,rho_eff=rho_eff)
+            row=_result_row(result,policy,seed,profile=profile,case=case_cfg["case"],policy=case_cfg["policy"],num_pads=int(case_cfg["num_pads"]),nominal_power_kw=float(case_cfg["nominal_power_kw"]),alignment_regime=case_cfg["alignment_regime"],wpt_mode="variable_noisy",rho_mean=rho_mean,rho_eff=rho_eff)
             swhw.append(row); _append_jsonl(part_path,{"experiment":"exp3_swhw","row":row})
         counts={"exp1":len(exp1),"exp2":len(exp2),"exp3_sizing":len(sizing),"exp3_swhw":len(swhw)}
         if counts!=EXPECTED_PER_SEED: raise AssertionError(f"seed {seed} produced unexpected cell counts: {counts}")
@@ -159,7 +171,7 @@ def _read_part(root,seed):
     if a.get("row_count")!=EXPECTED_TOTAL: raise RuntimeError(f"seed {seed} attempt count mismatch")
     return parsed
 
-def _write_raw_parts(root,seeds,workers,progress_path=None):
+def _write_raw_parts(root,seeds,workers,progress_path=None,profile="baseline"):
     root=Path(root); parts=root/"raw/parts"; attempts=root/"attempts"; parts.mkdir(parents=True,exist_ok=True); attempts.mkdir(parents=True,exist_ok=True)
     for seed in seeds:
         ap=attempts/f"seed_{seed}.json"; part=parts/f"seed_{seed}.jsonl"
@@ -181,7 +193,7 @@ def _write_raw_parts(root,seeds,workers,progress_path=None):
     executor=ProcessPoolExecutor(max_workers=workers,mp_context=mp.get_context("spawn"),max_tasks_per_child=1)
     futures={}
     for seed in missing:
-        fut=executor.submit(_worker_one_seed,seed,str(parts/f"seed_{seed}.jsonl"),str(attempts/f"seed_{seed}.json")); futures[fut]=seed
+        fut=executor.submit(_worker_one_seed,seed,str(parts/f"seed_{seed}.jsonl"),str(attempts/f"seed_{seed}.json"),profile); futures[fut]=seed
     done_count=len(seeds)-len(missing); last_heartbeat=time.monotonic()
     try:
         while futures:
@@ -285,13 +297,13 @@ def _exp3_summary(sizing_raw,swhw_raw):
 
 def _fmt(mean,sd,digits=3):return f"{mean:.{digits}f} ± {sd:.{digits}f}"
 def _write_exp1_md(summary,stats,path):
-    lines=["# Exp1 — WPT variability (50 unseen seeds)","","Comparison uses common random numbers per seed. Rates/utilization/SOC remain fractions; delays are seconds.","","## Summary","","| Regime | Policy | WPT mode | ρ_mean | ρ_eff | Completion mean ± SD | Censored wait s mean ± SD | Urgent on-time mean ± SD | Pad utilization mean ± SD | Min SOC mean ± SD | Terminal SOC mean ± SD |","|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|"]
+    lines=["# Exp1 — WPT variability (50-seed CRN replications)","","Comparison uses common random numbers per seed. Rates/utilization/SOC remain fractions; delays are seconds.","","## Summary","","| Regime | Policy | WPT mode | ρ_mean | ρ_eff | Completion mean ± SD | Censored wait s mean ± SD | Urgent on-time mean ± SD | Pad utilization mean ± SD | Min SOC mean ± SD | Terminal SOC mean ± SD |","|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|"]
     for r in summary.itertuples():lines.append(f"| {r.regime} | {r.policy} | {r.wpt_mode} | {r.rho_mean:.3f} | {r.rho_eff:.3f} | {_fmt(r.completion_rate_mean,r.completion_rate_sd)} | {_fmt(r.mean_censored_waiting_delay_s_mean,r.mean_censored_waiting_delay_s_sd,1)} | {_fmt(r.urgent_on_time_rate_mean,r.urgent_on_time_rate_sd)} | {_fmt(r.pad_utilization_mean,r.pad_utilization_sd)} | {_fmt(r.min_soc_mean,r.min_soc_sd)} | {_fmt(r.mean_terminal_soc_mean,r.mean_terminal_soc_sd)} |")
     lines += ["","## Paired effect: variable_noisy − mean_matched_constant","","BH correction is across all regime × policy × KPI tests.","","| Regime | Policy | KPI | Mean difference | 95% CI | p | BH-adjusted p |","|---|---|---|---:|---:|---:|---:|"]
     for r in stats.itertuples():lines.append(f"| {r.regime} | {r.policy} | {r.metric} | {r.mean_diff:.6g} | [{r.ci_low:.6g}, {r.ci_high:.6g}] | {r.p_value:.4g} | {r.p_value_bh:.4g} |")
     Path(path).write_text("\n".join(lines)+"\n",encoding="utf-8")
 def _write_exp2_md(summary,stats,raw,path):
-    lines=["# Exp2 — Risk-aware policies and C5-MILP (50 unseen seeds)","","All statistics are paired by seed within regime. Rates/SOC/utilization are fractions and delays are seconds.","","## Summary","","| Regime | Policy | Completion mean ± SD | Censored wait s mean ± SD | Urgent on-time mean ± SD | Pad util mean ± SD | Min SOC mean ± SD | Terminal SOC mean ± SD | Fallbacks | Solver calls |","|---|---|---:|---:|---:|---:|---:|---:|---:|---:|"]
+    lines=["# Exp2 — Risk-aware policies and C5-MILP (50-seed CRN replications)","","All statistics are paired by seed within regime. Rates/SOC/utilization are fractions and delays are seconds.","","## Summary","","| Regime | Policy | Completion mean ± SD | Censored wait s mean ± SD | Urgent on-time mean ± SD | Pad util mean ± SD | Min SOC mean ± SD | Terminal SOC mean ± SD | Fallbacks | Solver calls |","|---|---|---:|---:|---:|---:|---:|---:|---:|---:|"]
     for r in summary.itertuples():lines.append(f"| {r.regime} | {r.policy} | {_fmt(r.completion_rate_mean,r.completion_rate_sd)} | {_fmt(r.mean_censored_waiting_delay_s_mean,r.mean_censored_waiting_delay_s_sd,1)} | {_fmt(r.urgent_on_time_rate_mean,r.urgent_on_time_rate_sd)} | {_fmt(r.pad_utilization_mean,r.pad_utilization_sd)} | {_fmt(r.min_soc_mean,r.min_soc_sd)} | {_fmt(r.mean_terminal_soc_mean,r.mean_terminal_soc_sd)} | {r.fallback_count_total} | {r.solver_call_count_total} |")
     c5=raw[raw.policy=="C5-MILP"]; all_calls=[]
     for val in c5.solver_call_times_ms_json:all_calls.extend(json.loads(val))
@@ -299,7 +311,7 @@ def _write_exp2_md(summary,stats,raw,path):
     for r in stats.itertuples():lines.append(f"| {r.regime} | {r.contrast} | {r.metric} | {r.mean_diff:.6g} | [{r.ci_low:.6g}, {r.ci_high:.6g}] | {r.p_value:.4g} | {r.p_value_bh:.4g} |")
     Path(path).write_text("\n".join(lines)+"\n",encoding="utf-8")
 def _write_exp3_md(sizing,swhw,paired,path):
-    lines=["# Exp3 — Infrastructure sizing and software/hardware (50 unseen seeds)","","Rates and utilization are fractions; waiting delay is seconds. Feasible-seed fraction counts replications with completion ≥0.95, min SOC ≥0.15, and no SOC-min violations.","","## Part A — Sizing","","| Regime | Pads | Rated kW | ρ_mean | ρ_eff | Completion mean ± SD | Censored wait s mean ± SD | Urgent rate mean ± SD | Pad util mean ± SD | Min SOC mean ± SD | Terminal SOC mean ± SD | Feasible seed fraction | Feasible seeds / 50 |","|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
+    lines=["# Exp3 — Infrastructure sizing and software/hardware (50-seed CRN replications)","","Rates and utilization are fractions; waiting delay is seconds. Feasible-seed fraction counts replications with completion ≥0.95, min SOC ≥0.15, and no SOC-min violations.","","## Part A — Sizing","","| Regime | Pads | Rated kW | ρ_mean | ρ_eff | Completion mean ± SD | Censored wait s mean ± SD | Urgent rate mean ± SD | Pad util mean ± SD | Min SOC mean ± SD | Terminal SOC mean ± SD | Feasible seed fraction | Feasible seeds / 50 |","|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
     for r in sizing.itertuples():lines.append(f"| {r.alignment_regime} | {int(r.num_pads)} | {r.nominal_power_kw:.1f} | {r.rho_mean:.3f} | {r.rho_eff:.3f} | {_fmt(r.completion_rate_mean,r.completion_rate_sd)} | {_fmt(r.mean_censored_waiting_delay_s_mean,r.mean_censored_waiting_delay_s_sd,1)} | {_fmt(r.urgent_on_time_rate_mean,r.urgent_on_time_rate_sd)} | {_fmt(r.pad_utilization_mean,r.pad_utilization_sd)} | {_fmt(r.min_soc_mean,r.min_soc_sd)} | {_fmt(r.mean_terminal_soc_mean,r.mean_terminal_soc_sd)} | {r.feasible_seed_fraction:.3f} | {int(r.feasible_seed_count)}/{int(r.seed_count)} |")
     lines += ["","## Part B — SW/HW cases","","| Case | Policy | Pads | Rated kW | Regime | Completion mean ± SD | Censored wait s mean ± SD | Urgent rate mean ± SD | Pad util mean ± SD | Min SOC mean ± SD | Terminal SOC mean ± SD |","|---|---|---:|---:|---|---:|---:|---:|---:|---:|---:|"]
     for r in swhw.itertuples():lines.append(f"| {r.case} | {r.policy} | {int(r.num_pads)} | {r.nominal_power_kw:.1f} | {r.alignment_regime} | {_fmt(r.completion_rate_mean,r.completion_rate_sd)} | {_fmt(r.mean_censored_waiting_delay_s_mean,r.mean_censored_waiting_delay_s_sd,1)} | {_fmt(r.urgent_on_time_rate_mean,r.urgent_on_time_rate_sd)} | {_fmt(r.pad_utilization_mean,r.pad_utilization_sd)} | {_fmt(r.min_soc_mean,r.min_soc_sd)} | {_fmt(r.mean_terminal_soc_mean,r.mean_terminal_soc_sd)} |")
@@ -366,28 +378,75 @@ def _finalize(root,seeds,manifest):
     for f in sorted(root.rglob("*")):
         if f.is_file() and f.name!="manifest.json":manifest["artifacts"][str(f.relative_to(root))]={"size_bytes":f.stat().st_size,"sha256":_sha256(f)}
     _json_atomic(root/"manifest.json",manifest)
+    generate_additional_figures(root)
+    from src.analysis.supplementary_figures import FIGURE_STORY_ORDER
+    expected={f"{stem}.{ext}" for stem in FIGURE_STORY_ORDER for ext in ("png","pdf")}
+    figure_dir=root/"figures"; actual={p.name for p in figure_dir.iterdir() if p.is_file()}
+    if actual!=expected:raise RuntimeError(f"final figure set mismatch: unexpected={sorted(actual-expected)}, missing={sorted(expected-actual)}")
+    figs=sorted((figure_dir/name for name in expected),key=lambda p:p.name)
+    manifest=json.loads((root/"manifest.json").read_text(encoding="utf-8"))
     return {"manifest":manifest,"figures":figs,"summary_paths":[out/"exp1/summary.md",out/"exp2/summary.md",out/"exp3/summary.md"]}
 
-def _source_freeze():
-    configs=["configs/base.yaml","configs/exp1_variability.yaml","configs/exp2_risk_policies.yaml","configs/exp3_sizing_swhw.yaml"]
-    code=["src/models/scenario.py","src/models/wpt.py","src/policies/__init__.py","src/policies/base.py","src/policies/heuristics.py","src/policies/c4_risk.py","src/policies/c5_milp.py","src/sim/engine.py","src/sim/metrics.py"]
-    tooling=["scripts/run_final_50seed.py","scripts/run_pilot_variability.py","scripts/run_pilot_policies.py","scripts/run_sizing_swhw.py","src/analysis/stats.py","src/analysis/plotting.py"]
-    return {"config_sha256":{p:_sha256(ROOT/p) for p in configs},"frozen_model_code_sha256":{p:_sha256(ROOT/p) for p in code},"runner_and_analysis_sha256":{p:_sha256(ROOT/p) for p in tooling}}
+def _source_freeze(profile="baseline"):
+    exp1,exp2,exp3=_profile_config_paths(profile)
+    base_configs=sorted({_load_yaml(exp1)["base_config"],_load_yaml(exp2)["base_config"],_load_yaml(exp3)["base_config"]})
+    configs=sorted(set((exp1,exp2,exp3,*base_configs)))
+    code=["src/models/entities.py","src/models/scenario.py","src/models/wpt.py","src/policies/__init__.py","src/policies/base.py","src/policies/heuristics.py","src/policies/c4_risk.py","src/policies/c5_milp.py","src/sim/engine.py","src/sim/metrics.py"]
+    tooling=["scripts/run_final_50seed.py","scripts/run_agf_2a_smoke.py","scripts/run_agf_2a_lambda_sweep.py","scripts/generate_agf_2a_figures.py","scripts/generate_figures.py","scripts/generate_additional_figures.py","scripts/profile_paths.py","scripts/run_pilot_variability.py","scripts/run_pilot_policies.py","scripts/run_sizing_swhw.py","src/analysis/stats.py","src/analysis/plotting.py","src/analysis/supplementary_figures.py"]
+    data_paths=sorted({_load_yaml(_load_yaml(x)["base_config"])["wpt"]["data_path"] for x in (exp1,exp2,exp3)})
+    return {"profile":profile,"config_sha256":{p:_sha256(ROOT/p) for p in configs},"frozen_model_code_sha256":{p:_sha256(ROOT/p) for p in code},"runner_and_analysis_sha256":{p:_sha256(ROOT/p) for p in tooling},"input_data_sha256":{p:_sha256(ROOT/p) for p in data_paths}}
 
-def _check_preconditions(root,require_clean=True):
+
+def _check_preconditions(root,profile="baseline",require_clean=True):
+    if profile not in PROFILE_CONFIGS:raise RuntimeError(f"unknown profile {profile}")
     if set(FINAL_SEEDS)&PILOT_SEEDS:raise RuntimeError("final seeds overlap pilot block")
     if tuple(sorted(FINAL_SEEDS))!=tuple(range(10007,10057)):raise RuntimeError("unexpected final seed block")
     if require_clean and _git("status","--porcelain"):raise RuntimeError("working tree must be clean before final evaluation")
-    ancestor=subprocess.run(["git","merge-base","--is-ancestor",FROZEN_SHA,"HEAD"],cwd=ROOT)
-    if ancestor.returncode:raise RuntimeError("current HEAD does not descend from the frozen Step 5 commit")
-    if _git("rev-parse",ARCHIVE_BRANCH)!=FROZEN_SHA:raise RuntimeError("archive branch SHA does not match frozen Step 5 commit")
-    anchor_files=["configs/base.yaml","configs/exp1_variability.yaml","configs/exp2_risk_policies.yaml","configs/exp3_sizing_swhw.yaml","src/models/scenario.py","src/models/wpt.py","src/policies/base.py","src/policies/heuristics.py","src/policies/c4_risk.py","src/policies/c5_milp.py","src/sim/engine.py","src/sim/metrics.py"]
-    changed=subprocess.check_output(["git","diff","--name-only",FROZEN_SHA,"HEAD","--",*anchor_files],cwd=ROOT,text=True).strip()
-    if changed:raise RuntimeError("frozen model/config files changed after Step 5: "+changed)
-    if Path(root).exists():raise RuntimeError(f"final output root already exists; refusing to overwrite/replay unseen seeds: {root}")
+    if profile=="baseline":
+        anchor=FROZEN_SHA; archive_branch=ARCHIVE_BRANCH
+        ancestor=subprocess.run(["git","merge-base","--is-ancestor",anchor,"HEAD"],cwd=ROOT)
+        if ancestor.returncode:raise RuntimeError("current HEAD does not descend from the frozen Step 5 commit")
+        if _git("rev-parse",archive_branch)!=anchor:raise RuntimeError("archive branch SHA does not match frozen Step 5 commit")
+        protected=["results/final_50seed","results/figures","results/pilot_exp1","results/pilot_exp2","results/pilot_exp3"]
+        if Path(root).exists():raise RuntimeError(f"final output root already exists; refusing to overwrite/replay unseen seeds: {root}")
+    else:
+        if _git("branch","--show-current")!="feat/agf-option2a-reanchor":raise RuntimeError("AGF 2-A full run is restricted to feat/agf-option2a-reanchor")
+        archive_branch=AGF_FROZEN_BRANCH
+        anchor=_git("rev-parse",archive_branch)
+        if subprocess.run(["git","merge-base","--is-ancestor",anchor,"HEAD"],cwd=ROOT).returncode:raise RuntimeError("AGF HEAD does not descend from the frozen Option 2-A archive commit")
+        protected=["results/final_50seed","results/figures","results/pilot_exp1","results/pilot_exp2","results/pilot_exp3"]
+        changed=subprocess.check_output(["git","diff","--name-only",AGF_BASE_SHA,"HEAD","--",*protected],cwd=ROOT,text=True).strip()
+        if changed:raise RuntimeError("protected baseline/pilot files changed in the AGF branch: "+changed)
+        root=Path(root)
+        smoke=root/"smoke_sweep_lambda"
+        if not smoke.is_dir():raise RuntimeError("AGF 2-A full run requires the completed lambda calibration sweep")
+        sm=json.loads((smoke/"manifest.json").read_text(encoding="utf-8"))
+        expected_smoke_cases=[{"num_pads":1,"policy":"C1"},{"num_pads":1,"policy":"C3"},{"num_pads":1,"policy":"C4-Risk-0.05"},{"num_pads":2,"policy":"C3"}]
+        provenance=sm.get("seed_provenance",{})
+        if sm.get("status")!="COMPLETED" or sm.get("profile")!="agf_2a" or provenance.get("seeds")!=[10007,10008,10009] or provenance.get("explicitly_reused_for_user_requested_lambda_calibration") is not True or sm.get("arrival_rates_per_hour")!=[50.0,55.0,60.0] or sm.get("run_cases")!=expected_smoke_cases or sm.get("expected_rows")!=36 or sm.get("completed_rows")!=36 or sm.get("attempt_status_counts")!={"COMPLETED":36}:raise RuntimeError("AGF lambda calibration sweep is incomplete or does not match the requested seed/case matrix")
+        for artifact in ("raw.csv","summary.csv"):
+            artifact_path=smoke/artifact
+            if not artifact_path.is_file() or sm.get(artifact.replace(".csv","_sha256"))!=_sha256(artifact_path):raise RuntimeError(f"AGF lambda sweep artifact missing or hash mismatch: {artifact}")
+        with (smoke/"summary.csv").open(newline="",encoding="utf-8") as stream:
+            selected_rows=[row for row in csv.DictReader(stream) if float(row["arrival_rate_per_hour"])==60.0]
+        selected_cases={(int(row["num_pads"]),str(row["policy"])) for row in selected_rows}
+        if selected_cases!={(1,"C1"),(1,"C3"),(1,"C4-Risk-0.05"),(2,"C3")} or len(selected_rows)!=4 or any(int(row["n"])!=3 for row in selected_rows):raise RuntimeError("lambda-60 calibration results do not contain the exact requested cells/seed counts")
+        exp1,_,_=_profile_config_paths(profile)
+        base_config=_load_yaml(_load_yaml(exp1)["base_config"])
+        if float(base_config["workload"]["arrival_rate_per_hour"])!=60.0:raise RuntimeError("agf_2a base config is not locked to lambda=60 tasks/hour")
+        extra=sorted(p.name for p in root.iterdir() if p.name not in {"smoke_test","smoke_test_lambda40","smoke_test_lambda60","smoke_sweep_lambda","pilots"})
+        if extra:raise RuntimeError(f"AGF result root contains unexpected pre-existing files: {extra}")
+    anchor_files=list(_profile_config_paths(profile))
+    base_configs=sorted({_load_yaml(p)["base_config"] for p in anchor_files})
+    anchor_files+=base_configs+["src/models/entities.py","src/models/scenario.py","src/models/wpt.py","src/policies/base.py","src/policies/heuristics.py","src/policies/c4_risk.py","src/policies/c5_milp.py","src/sim/engine.py","src/sim/metrics.py"]
+    if profile=="baseline":
+        anchor_files+= ["configs/base.yaml","configs/exp1_variability.yaml","configs/exp2_risk_policies.yaml","configs/exp3_sizing_swhw.yaml"]
+        changed=subprocess.check_output(["git","diff","--name-only",FROZEN_SHA,"HEAD","--",*anchor_files],cwd=ROOT,text=True).strip()
+        if changed:raise RuntimeError("frozen model/config files changed after Step 5: "+changed)
+    exp_configs=_profile_config_paths(profile)
     exact=[]
-    for cfgname in ("configs/exp1_variability.yaml","configs/exp2_risk_policies.yaml","configs/exp3_sizing_swhw.yaml"):
-        cfg=_load_yaml(cfgname); seed_vals=cfg.get("pilot",{}).get("seeds",[])
+    for cfgname in exp_configs:
+        seed_vals=_load_yaml(cfgname).get("pilot",{}).get("seeds",[])
         if any(int(s) in FINAL_SEEDS for s in seed_vals):exact.append(cfgname)
     if exact:raise RuntimeError("final seeds appear in pilot configs: "+", ".join(exact))
     pilot_files=("results/pilot_exp1/raw.csv","results/pilot_exp2/raw.csv","results/pilot_exp3/sizing_raw.csv","results/pilot_exp3/swhw_raw.csv")
@@ -400,24 +459,27 @@ def _check_preconditions(root,require_clean=True):
             if overlap:raise RuntimeError(f"final seed block already appears in pilot raw data {rel}: {overlap}")
             values=seed_col.to_numpy(dtype=int)
             audit[rel]={"rows":int(len(values)),"seed_min":int(np.min(values)),"seed_max":int(np.max(values)),"final_overlap":overlap}
-    archive=subprocess.check_output(["git","ls-remote","origin",f"refs/heads/{ARCHIVE_BRANCH}"],cwd=ROOT,text=True).strip().split()
-    if not archive or archive[0]!=FROZEN_SHA:raise RuntimeError("remote pre-final archive branch missing or SHA mismatch")
+    remote=subprocess.check_output(["git","ls-remote","origin",f"refs/heads/{archive_branch}"],cwd=ROOT,text=True).strip().split()
+    if not remote or remote[0]!=anchor:raise RuntimeError("remote archive branch missing or SHA mismatch")
     disk_free=shutil_disk_free(ROOT)
     if disk_free<2*1024**3:raise RuntimeError(f"insufficient free disk for final batch: {disk_free} bytes")
     if psutil.virtual_memory().available<2*1024**3:raise RuntimeError("insufficient available memory for isolated two-worker execution")
-    freeze=_source_freeze();freeze["pilot_seed_disjointness_audit"]=audit
+    freeze=_source_freeze(profile);freeze["pilot_seed_disjointness_audit"]=audit
+    freeze["baseline_protection"]={rel:_git("rev-parse",f"{AGF_BASE_SHA}:{rel}") for rel in protected if Path(rel).exists()}
+    freeze["seed_block_reuse"]="same CRN block 10007-10056 is intentionally reused from the previous domain run; do not label as unseen"
     return freeze
 
-def _preflight(temp_root,workers=2):
+
+def _preflight(temp_root,workers=2,profile="baseline"):
     # Test-only seeds are disjoint from every pilot/final seed block.
     seeds=(8123457,8123458); root=Path(temp_root)
     serial=root/"serial"; parallel=root/"parallel"; partial=root/"incomplete"
     serial.mkdir(parents=True);parallel.mkdir(parents=True);partial.mkdir(parents=True)
-    serial_rows,_,serial_tel=_write_raw_parts(serial,seeds,1)
+    serial_rows,_,serial_tel=_write_raw_parts(serial,seeds,1,profile=profile)
     # Exercise complete-part reuse: this must return persisted rows without any simulator calls.
-    serial_again,_,_=_write_raw_parts(serial,seeds,1)
+    serial_again,_,_=_write_raw_parts(serial,seeds,1,profile=profile)
     if len(serial_rows)!=len(serial_again) or serial_rows!=serial_again:raise RuntimeError("persistence/reuse preflight mismatch")
-    parallel_rows,_,parallel_tel=_write_raw_parts(parallel,seeds,2)
+    parallel_rows,_,parallel_tel=_write_raw_parts(parallel,seeds,2,profile=profile)
     def stable(rows):
         kept=[]
         ignored={"solver_mean_ms","solver_call_mean_ms","solver_call_p95_ms","solver_call_times_ms_json","solver_call_count"}
@@ -429,7 +491,7 @@ def _preflight(temp_root,workers=2):
     if stable(serial_rows)!=stable(parallel_rows):raise RuntimeError("serial-vs-parallel determinism preflight mismatch")
     # Verify an interrupted/unknown seed is not replayable.
     _json_atomic(partial/"attempts/seed_8123457.json",{"seed":8123457,"status":"STARTED"})
-    try:_write_raw_parts(partial,(8123457,),1)
+    try:_write_raw_parts(partial,(8123457,),1,profile=profile)
     except RuntimeError:pass
     else:raise RuntimeError("preflight did not reject an incomplete, potentially consumed seed")
     if parallel_tel["max_live_children"]<2:raise RuntimeError(f"parallel telemetry did not observe two live workers: {parallel_tel}")
@@ -437,15 +499,20 @@ def _preflight(temp_root,workers=2):
     return result
 
 def main():
-    p=argparse.ArgumentParser(description="Run frozen 50-seed unseen experiments once, then finalize from durable raw rows.")
-    p.add_argument("--output",default="results/final_50seed");p.add_argument("--workers",type=int,default=2);p.add_argument("--preflight-only",action="store_true");p.add_argument("--finalize-only",action="store_true")
-    args=p.parse_args();root=(ROOT/args.output).resolve() if not Path(args.output).is_absolute() else Path(args.output).resolve()
+    p=argparse.ArgumentParser(description="Run the selected 50-seed CRN profile once, then finalize from durable raw rows.")
+    p.add_argument("--profile",choices=tuple(PROFILE_CONFIGS),default="baseline");p.add_argument("--output",default=None);p.add_argument("--workers",type=int,default=2);p.add_argument("--preflight-only",action="store_true");p.add_argument("--finalize-only",action="store_true")
+    args=p.parse_args()
+    output=args.output or ("results/final_50seed_agf_2a" if args.profile=="agf_2a" else "results/final_50seed")
+    if args.profile=="agf_2a" and (ROOT/output).resolve()!=(ROOT/"results/final_50seed_agf_2a").resolve():
+        raise SystemExit("agf_2a output is fixed to results/final_50seed_agf_2a; use a separate profile/runner for other paths")
+    root=(ROOT/output).resolve() if not Path(output).is_absolute() else Path(output).resolve()
     if args.preflight_only:
         parent=ROOT/"results"; parent.mkdir(exist_ok=True); temp=parent/f".preflight_final50_{uuid.uuid4().hex}"
         try:
-            report=_preflight(temp,args.workers)
-            report.update({"manifest_generated_from_sha":_git("rev-parse","HEAD"),"frozen_experiment_sha":FROZEN_SHA,"runner_script_sha256":_sha256(Path(__file__)),"source_hashes":_source_freeze(),"finished_at_utc":_now()})
-            report_path=Path.home()/".hermes/cache/scratch"/f"final_50seed_preflight_{_git('rev-parse','HEAD')}.json"
+            report=_preflight(temp,args.workers,args.profile)
+            frozen_sha=_git("rev-parse",AGF_FROZEN_BRANCH) if args.profile=="agf_2a" else FROZEN_SHA
+            report.update({"manifest_generated_from_sha":_git("rev-parse","HEAD"),"frozen_experiment_sha":frozen_sha,"profile":args.profile,"runner_script_sha256":_sha256(Path(__file__)),"source_hashes":_source_freeze(args.profile),"finished_at_utc":_now()})
+            report_path=Path.home()/".hermes/cache/scratch"/f"final_50seed_preflight_{_git('rev-parse','HEAD')}_{args.profile}.json"
             report_path.parent.mkdir(parents=True,exist_ok=True);_json_atomic(report_path,report)
             print(json.dumps(report,indent=2));print(f"preflight evidence: {report_path}")
         except BaseException:
@@ -458,6 +525,7 @@ def main():
     if args.finalize_only:
         if not root.is_dir():raise SystemExit(f"final output root does not exist: {root}")
         manifest=json.loads((root/"manifest.json").read_text(encoding="utf-8"))
+        if manifest.get("profile","baseline")!=args.profile:raise SystemExit("requested profile does not match existing result manifest")
         if manifest.get("status") not in ("RUNNING","FINALIZATION_FAILED","COMPLETED"):raise SystemExit("manifest has invalid state")
         if manifest.get("status")=="COMPLETED":raise SystemExit("final outputs already completed; refusing duplicate finalization")
         manifest["finalization_recovery"]={"started_at_utc":_now(),"simulations_rerun":False}
@@ -466,24 +534,27 @@ def main():
         print(json.dumps({"status":"COMPLETED","finalization_only":True,"figures":[str(x) for x in result["figures"]]},indent=2));return
     if args.workers<1:raise SystemExit("--workers must be >=1")
     if args.workers>2:raise SystemExit("preflight validated at most two workers on this host; rerun an approved preflight before increasing")
-    freeze=_check_preconditions(root)
+    freeze=_check_preconditions(root,args.profile)
     # Require a successful non-official persistence/resume/concurrency probe for this exact commit and source tree.
     head=_git("rev-parse","HEAD")
-    evidence=Path.home()/".hermes/cache/scratch"/f"final_50seed_preflight_{head}.json"
+    evidence=Path.home()/".hermes/cache/scratch"/f"final_50seed_preflight_{head}_{args.profile}.json"
     if not evidence.is_file():raise SystemExit("missing successful non-official preflight evidence for this commit; run --preflight-only first")
     pre=json.loads(evidence.read_text(encoding="utf-8"))
     if pre.get("status")!="PASS" or pre.get("manifest_generated_from_sha")!=head:raise SystemExit("preflight state/commit mismatch")
-    if pre.get("runner_script_sha256")!=_sha256(Path(__file__)) or pre.get("source_hashes")!=_source_freeze():raise SystemExit("preflight source hashes differ from final runner inputs")
+    if pre.get("runner_script_sha256")!=_sha256(Path(__file__)) or pre.get("source_hashes")!=_source_freeze(args.profile):raise SystemExit("preflight source hashes differ from final runner inputs")
     if pre.get("serial_parallel_rows_identical_excluding_solver_timing") is not True or pre.get("complete_part_reuse_without_rerun") is not True or pre.get("incomplete_attempt_refused") is not True or pre.get("parallel_telemetry",{}).get("max_live_children",0)<2:raise SystemExit("required preflight checks did not pass")
-    root.mkdir(parents=True,exist_ok=False); (root/"raw/parts").mkdir(parents=True); (root/"attempts").mkdir()
+    root.mkdir(parents=True,exist_ok=(args.profile=="agf_2a")); (root/"raw/parts").mkdir(parents=True,exist_ok=False); (root/"attempts").mkdir(exist_ok=False)
     import shutil
     shutil.copy2(evidence,root/"preflight_evidence.json")
     run_started=time.monotonic(); planned={"exp1":1800,"exp2":1350,"exp3_sizing":3000,"exp3_swhw":350,"total":6500}
-    manifest={"manifest_version":1,"status":"RUNNING","created_at_utc":_now(),"frozen_experiment_sha":FROZEN_SHA,"manifest_generated_from_sha":head,"final_results_commit_sha":None,"pre_final_archive_branch":ARCHIVE_BRANCH,"pre_final_archive_sha":FROZEN_SHA,"seeds":list(FINAL_SEEDS),"pilot_seed_block":sorted(PILOT_SEEDS),"seed_overlap":[],"planned_run_counts":planned,"configs_and_model_hashes":freeze,"execution":{"workers":args.workers,"start_wall_clock_epoch":time.time(),"host_cpus":os.cpu_count(),"host_available_memory_bytes":psutil.virtual_memory().available,"disk_free_bytes_start":shutil_disk_free(ROOT),"preflight_evidence_sha256":_sha256(evidence),"preflight_evidence_path":"preflight_evidence.json","telemetry":{}},"_timer_start":run_started}
+    frozen_sha=_git("rev-parse",AGF_FROZEN_BRANCH) if args.profile=="agf_2a" else FROZEN_SHA
+    archive_branch=AGF_FROZEN_BRANCH if args.profile=="agf_2a" else ARCHIVE_BRANCH
+    calibration_sweep_manifest_sha=_sha256(root/"smoke_sweep_lambda/manifest.json") if args.profile=="agf_2a" else None
+    manifest={"manifest_version":1,"profile":args.profile,"status":"RUNNING","created_at_utc":_now(),"frozen_experiment_sha":frozen_sha,"manifest_generated_from_sha":head,"final_results_commit_sha":None,"pre_final_archive_branch":archive_branch,"pre_final_archive_sha":frozen_sha,"seeds":list(FINAL_SEEDS),"pilot_seed_block":sorted(PILOT_SEEDS),"seed_overlap":[10007,10008,10009] if args.profile=="agf_2a" else [],"seed_provenance":{"reused_from_previous_domain_profile":args.profile=="agf_2a","same_seed_block_for_crn":list(FINAL_SEEDS) if args.profile=="agf_2a" else [],"lambda_calibration_sweep_manifest_sha256":calibration_sweep_manifest_sha,"selected_arrival_rate_per_hour":60.0 if args.profile=="agf_2a" else None,"user_explicitly_approved_previous_sanity_gate_override":args.profile=="agf_2a","sanity_gate_override_note":"User explicitly selected lambda=60/h after reviewing the 50/55/60 smoke sweep; this overrides the former strict one-pad 55–85% and two-pad C3 >=90% gate." if args.profile=="agf_2a" else None},"planned_run_counts":planned,"configs_and_model_hashes":freeze,"execution":{"workers":args.workers,"start_wall_clock_epoch":time.time(),"host_cpus":os.cpu_count(),"host_available_memory_bytes":psutil.virtual_memory().available,"disk_free_bytes_start":shutil_disk_free(ROOT),"preflight_evidence_sha256":_sha256(evidence),"preflight_evidence_path":"preflight_evidence.json","telemetry":{}},"_timer_start":run_started}
     _json_atomic(root/"manifest.json",manifest)
     progress=root/"progress.json"
     try:
-        _,reports,telemetry=_write_raw_parts(root,FINAL_SEEDS,args.workers,progress)
+        _,reports,telemetry=_write_raw_parts(root,FINAL_SEEDS,args.workers,progress,args.profile)
         manifest["execution"]["telemetry"]=telemetry
         manifest["seed_attempts"]={str(r["seed"]):{"status":r["status"],"duration_s":r["duration_s"],"row_count":r["row_count"],"peak_rss_bytes":r["peak_rss_bytes"],"max_energy_balance_error_kwh":r["max_energy_balance_error_kwh"],"pad_utilization_min":r["pad_utilization_min"],"pad_utilization_max":r["pad_utilization_max"]} for r in reports}
         manifest["_timer_start"]=run_started
