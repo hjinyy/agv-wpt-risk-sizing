@@ -1180,7 +1180,7 @@
     },
     "workers": 2
   },
-  "final_results_commit_sha": null,
+  "final_results_commit_sha": "2cc5374df1ea1b11a2eee7a8bfbd82b54bb1b164",
   "frozen_experiment_sha": "78a768597356a514a40ff831a054e241bcdae733",
   "manifest_generated_from_sha": "78a768597356a514a40ff831a054e241bcdae733",
   "manifest_version": 1,
